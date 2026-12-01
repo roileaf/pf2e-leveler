@@ -2235,14 +2235,16 @@ export function matchesChoiceSetPredicate(predicate, rollOptions) {
   return true;
 }
 
+// Roll option names can contain colons ("kinetic-gate:first-threshold"), so a predicate such as
+// "kinetic-gate:first-threshold:fork" is tried against every name/value split, not just the first.
 function matchesChoiceSetPredicateString(predicate, rollOptions) {
   const text = String(predicate ?? '');
   if (rollOptions[text]) return true;
-  const separator = text.indexOf(':');
-  if (separator < 0) return !!rollOptions[text];
-  const key = text.slice(0, separator);
-  const value = text.slice(separator + 1);
-  return String(rollOptions[key] ?? '') === value;
+  for (let separator = text.indexOf(':'); separator >= 0; separator = text.indexOf(':', separator + 1)) {
+    const value = rollOptions[text.slice(0, separator)];
+    if (value != null && String(value) === text.slice(separator + 1)) return true;
+  }
+  return false;
 }
 
 function isCommonAncestryChoiceSet(rule) {

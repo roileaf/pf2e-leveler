@@ -7219,6 +7219,32 @@ describe('CharacterWizard subclass choice-set parsing', () => {
     expect(wizard._loadCompendium).not.toHaveBeenCalledWith('pf2e.feats-srd');
   });
 
+  it('shows a follow-up choice predicated on a roll option whose name contains colons', async () => {
+    const wizard = new CharacterWizard(createMockActor());
+    const rules = [
+      {
+        key: 'ChoiceSet',
+        rollOption: 'kinetic-gate:first-threshold',
+        prompt: 'Select a gate\'s threshold.',
+        choices: [{ label: 'Expand the Portal', value: 'expand' }, { label: 'Fork the Path', value: 'fork' }],
+      },
+      {
+        key: 'ChoiceSet',
+        flag: 'elementFork',
+        prompt: 'Select a new element.',
+        predicate: ['kinetic-gate:first-threshold:fork'],
+        choices: [{ label: 'Fire Gate', value: 'fire' }, { label: 'Water Gate', value: 'water' }],
+      },
+    ];
+    const source = { name: "Gate's Threshold", slug: 'gates-threshold' };
+
+    const forked = await parseChoiceSets(wizard, rules, { 'kinetic-gate:first-threshold': 'fork' }, source);
+    const expanded = await parseChoiceSets(wizard, rules, { 'kinetic-gate:first-threshold': 'expand' }, source);
+
+    expect(forked.map((choiceSet) => choiceSet.flag)).toEqual(['kinetic-gate:first-threshold', 'elementFork']);
+    expect(expanded.map((choiceSet) => choiceSet.flag)).toEqual(['kinetic-gate:first-threshold']);
+  });
+
   describe('plain-word choices that collide with a feat slug', () => {
     const danceFeat = createDoc({ uuid: 'Compendium.pf2e.feats-srd.Item.dance', name: 'Dance!', slug: 'dance' });
     const virtuosicPerformerRule = {
