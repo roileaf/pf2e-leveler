@@ -1,3 +1,9 @@
+## 3.12.41
+
+### Fixed
+
+- **Gate's Threshold lets you pick your next gate** - After choosing Fork the Path or Expand the Portal, the planner now shows the follow-up choice of gate, element or impulse. Choices whose conditions use names with colons in them are now recognised everywhere
+
 ## 3.12.40
 
 ### Fixed
