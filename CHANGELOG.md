@@ -1,3 +1,27 @@
+## 3.13.0
+
+### Added
+
+- **GMs can turn off Add Custom Feat for players** - New world setting "Allow Players to Add Custom Feats" (on by default). When off, players can't add or change custom feats in the Level Planner; GMs still can
+- **LICENSE file** - The module was already MIT licensed; the license file is now included in the repository and release
+
+### Fixed
+
+- **Subclass prerequisites check your actual choice** - "Leaf order", "ruffian rogue", champion causes, bloodlines and similar options no longer pass just because your class feature mentions them
+- **Low-light vision and deity prerequisites** - Characters without low-light vision or without a deity no longer meet those prerequisites
+- **Compound prerequisites check every part** - "Trained in Diplomacy and Society", "expert in Acrobatics and trained in Athletics", "trained in Nature, Charisma +1" and "trained in martial weapons and either Diplomacy or Intimidation" now require everything they list
+- **Lists that share a word** - "Flame, stone, storm, or wave order", "Strength or Dexterity +2" and similar lists now apply the shared word or bonus to every option; short attribute names like "Wis +2" are understood
+- **Fewer feats wrongly blocked** - Wording such as "a familiar", "at least one stance feat" or "sneak attack 2d6" is no longer treated as a feat you must own. "Legendary Stealth", weapon categories, unarmed attacks, spell attack and DC proficiency, "divine spells" and "ability to cast heal" are now understood
+- **Skill Training in the planner** - Skills you already have are greyed out, and the skill you pick now counts toward your build
+- **Planner re-checks later levels** - Changing an earlier level now flags planned feats whose prerequisites are no longer met
+- **Archetype feats need their archetype** - Feats like Snow Step, Bear Hug and Unfettering Strike now require their archetype's dedication or artifact
+- **Investigator skill increase at level 20**
+- **Negative attribute modifiers** - The planner shows "-1" instead of "+-1"
+- **Creation wizard: no duplicate feats** - A feat picked in one feat choice is marked as taken in the others and isn't added twice
+- **Creation wizard: language rarity** - The language list follows the GM's rarity settings, and languages your class already grants (such as Wildsong for druids) aren't offered again
+- **Creation wizard: skills from earlier picks** - A skill gained from an earlier feat choice on the same step now counts for later choices
+- **Repeatable feats at level-up** - Feats with no take limit can be planned and applied more than once
+
 ## 3.12.41
 
 ### Fixed
