@@ -934,11 +934,12 @@ describe('computeBuildState', () => {
     expect(state.classFeatures.has('twisting-tree-hybrid-study')).toBe(true);
   });
 
-  test('includes linked granted feature aliases from owned class-feature items', () => {
+  test('includes items granted by owned class-feature items', () => {
     const guardianActor = createMockActor({
       class: { slug: 'guardian', name: 'Guardian' },
       items: [
         {
+          _id: 'techniques',
           type: 'feat',
           slug: 'guardians-techniques',
           name: "Guardian's Techniques",
@@ -950,6 +951,13 @@ describe('computeBuildState', () => {
             },
           },
         },
+        {
+          _id: 'intercept',
+          type: 'action',
+          slug: 'intercept-attack',
+          name: 'Intercept Attack',
+          flags: { pf2e: { grantedBy: { id: 'techniques' } } },
+        },
       ],
     });
 
@@ -957,6 +965,41 @@ describe('computeBuildState', () => {
     const state = computeBuildState(guardianActor, guardianPlan, 12);
     expect(state.classFeatures.has('guardians-techniques')).toBe(true);
     expect(state.classFeatures.has('intercept-attack')).toBe(true);
+  });
+
+  test('does not treat options linked in a class feature description as owned', () => {
+    const druidActor = createMockActor({
+      class: { slug: 'druid', name: 'Druid' },
+      items: [
+        {
+          _id: 'order',
+          type: 'feat',
+          slug: 'druidic-order',
+          name: 'Druidic Order',
+          system: {
+            category: 'classfeature',
+            level: { value: 1, taken: 1 },
+            description: {
+              value:
+                '<p>Choose an order: @UUID[Compendium.pf2e.classfeatures.Item.animal]{Animal Order}, @UUID[Compendium.pf2e.classfeatures.Item.leaf]{Leaf Order}. You become @UUID[Compendium.pf2e.conditionitems.Item.frightened]{Frightened} if you break it.</p>',
+            },
+          },
+        },
+        {
+          _id: 'animal',
+          type: 'feat',
+          slug: 'animal-order',
+          name: 'Animal Order',
+          flags: { pf2e: { grantedBy: { id: 'order' } } },
+          system: { category: 'classfeature', level: { value: 1, taken: 1 } },
+        },
+      ],
+    });
+
+    const state = computeBuildState(druidActor, createPlan('druid'), 6);
+    expect(state.classFeatures.has('animal-order')).toBe(true);
+    expect(state.classFeatures.has('leaf-order')).toBe(false);
+    expect(state.classFeatures.has('frightened')).toBe(false);
   });
 
   test('ancestry and heritage from actor', () => {
@@ -1637,6 +1680,39 @@ describe('computeBuildState', () => {
     expect(state.equipment.weaponTraits.has('versatile-p')).toBe(true);
     expect(state.equipment.wieldedMelee).toBe(true);
     expect(state.equipment.wieldedRanged).toBe(true);
+  });
+
+  test('has no deity when the actor has no deity item and an empty deity detail', () => {
+    mockActor.items = [];
+    mockActor.system.details.deity = { value: '', image: null };
+
+    const state = computeBuildState(mockActor, plan, 2);
+    expect(state.deity).toBeNull();
+  });
+
+  test('uses a named deity detail when there is no deity item', () => {
+    mockActor.items = [];
+    mockActor.system.details.deity = { value: 'Gorum' };
+
+    const state = computeBuildState(mockActor, plan, 2);
+    expect(state.deity?.name).toBe('Gorum');
+  });
+
+  test('does not grant low-light vision from the perception vision flag', () => {
+    mockActor.system.perception = { vision: true, senses: [] };
+    mockActor.ancestry = { slug: 'human', name: 'Human', system: { vision: 'normal' } };
+
+    const state = computeBuildState(mockActor, plan, 1);
+    expect(state.senses.has('low-light-vision')).toBe(false);
+  });
+
+  test('reads vision senses from perception senses and ancestry vision', () => {
+    mockActor.system.perception = { vision: true, senses: [{ type: 'darkvision' }] };
+    mockActor.ancestry = { slug: 'elf', name: 'Elf', system: { vision: 'lowLightVision' } };
+
+    const state = computeBuildState(mockActor, plan, 1);
+    expect(state.senses.has('darkvision')).toBe(true);
+    expect(state.senses.has('low-light-vision')).toBe(true);
   });
 
   test('collects deity domains from the selected deity', () => {

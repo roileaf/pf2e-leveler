@@ -321,7 +321,8 @@ function computeAncestryFeatTraits(actor, plan, atLevel) {
 function computeDeityState(actor) {
   const deityItem = getOwnedItems(actor).find((item) => item?.type === 'deity') ?? null;
   const detailsDeity = actor?.system?.details?.deity ?? null;
-  const value = deityItem ?? detailsDeity;
+  const hasNamedDetailsDeity = String(detailsDeity?.value ?? detailsDeity?.name ?? detailsDeity?.slug ?? '').trim() !== '';
+  const value = deityItem ?? (hasNamedDetailsDeity ? detailsDeity : null);
 
   if (!value) return null;
 
@@ -1902,6 +1903,11 @@ function getOwnedActionItems(actor) {
   return getOwnedItems(actor).filter((item) => String(item?.type ?? '').trim().toLowerCase() === 'action');
 }
 
+const ANCESTRY_VISION_SENSES = {
+  lowLightVision: 'low-light-vision',
+  darkvision: 'darkvision',
+};
+
 function computeSenses(actor) {
   const senses = new Set();
   const perceptionSenses = actor?.system?.perception?.senses ?? [];
@@ -1909,9 +1915,8 @@ function computeSenses(actor) {
     const type = typeof sense === 'string' ? sense : (sense?.type ?? null);
     if (type) senses.add(slugifySense(type));
   }
-  if (actor?.system?.perception?.vision) {
-    senses.add('low-light-vision');
-  }
+  const ancestryVision = ANCESTRY_VISION_SENSES[actor?.ancestry?.system?.vision];
+  if (ancestryVision) senses.add(ancestryVision);
   return senses;
 }
 
@@ -1950,8 +1955,9 @@ function computeClassFeatures(actor, plan, classDefs, atLevel) {
     if (itemNameSlug) features.add(itemNameSlug);
     addOwnedClassFeatureSelectionAliases(features, item, [itemSlug, itemNameSlug]);
 
-    for (const alias of extractLinkedFeatureAliases(item?.system?.description?.value ?? item?.description ?? '')) {
-      features.add(alias);
+    for (const granted of getItemsGrantedBy(actor, item)) {
+      addFeatureAlias(features, granted?.slug);
+      addFeatureAlias(features, granted?.name);
     }
   }
 
@@ -2101,32 +2107,15 @@ function collectFeatureChoiceAliases(features, value) {
   if (normalized) features.add(normalized);
 }
 
-function extractLinkedFeatureAliases(html) {
-  const aliases = new Set();
-  const text = String(html ?? '');
-  if (!text) return aliases;
-
-  const uuidLinkPattern = /@UUID\[[^\]]+\]\{([^}]+)\}/gu;
-  const anchorPattern = /<a\b[^>]*data-uuid="[^"]+"[^>]*>([\s\S]*?)<\/a>/giu;
-
-  for (const match of text.matchAll(uuidLinkPattern)) {
-    const slug = slugify(stripHtml(match[1]));
-    if (slug) aliases.add(slug);
-  }
-
-  for (const match of text.matchAll(anchorPattern)) {
-    const slug = slugify(stripHtml(match[1]));
-    if (slug) aliases.add(slug);
-  }
-
-  return aliases;
+function getItemsGrantedBy(actor, sourceItem) {
+  const sourceId = String(sourceItem?._id ?? sourceItem?.id ?? '').trim();
+  if (!sourceId) return [];
+  return getOwnedItems(actor).filter((item) => String(item?.flags?.pf2e?.grantedBy?.id ?? '').trim() === sourceId);
 }
 
-function stripHtml(value) {
-  return String(value ?? '')
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+function addFeatureAlias(features, value) {
+  const normalized = slugify(value ?? '');
+  if (normalized) features.add(normalized);
 }
 
 function computeClassArchetypeDedications(actor, plan, atLevel) {
