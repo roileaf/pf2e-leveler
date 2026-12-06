@@ -54,6 +54,7 @@
       "SELECT_ADOPTED_ANCESTRY": "Wähle die Abstammung, die durch dieses Talent verliehen wird.",
       "SELECT_ANCESTRY": "Abstammung wählen",
       "CUSTOM_LEVEL_PLAN_HINT": "Nutze diesen Abschnitt für zusätzliche Planungen außerhalb des normalen Klassenfortschritts. Benutzerdefinierte Auswahlen werden weiterhin bei Planerlogik, Voraussetzungen und angewendeten Stufenaufstiegen berücksichtigt.",
+      "CUSTOM_FEATS_DISABLED": "Deine SL hat benutzerdefinierte Talente für Spieler deaktiviert.",
       "ADD_CUSTOM_FEAT": "Benutzerdefiniertes Talent hinzufügen",
       "ADD_CUSTOM_SPELL": "Benutzerdefinierten Zauber hinzufügen",
       "ADD_CUSTOM_CANTRIP": "Benutzerdefinierten Zaubertrick hinzufügen",
@@ -653,6 +654,10 @@
       "HIDE_RARE": {
         "NAME": "Talentauswahl mit ausgeblendeten seltenen Talenten starten",
         "HINT": "Deaktiviert beim Öffnen einer Talentauswahl den Seltenheitsfilter „Selten“. Benutzer mit Zugriff können den Filter wieder aktivieren."
+      },
+      "PLAYER_CUSTOM_FEATS": {
+        "NAME": "Spielern benutzerdefinierte Talente erlauben",
+        "HINT": "Erlaubt Benutzern ohne SL-Rechte, im Stufenplaner über „Benutzerdefiniertes Talent hinzufügen“ beliebige Talente hinzuzufügen. Deaktivieren, um Spieler auf die Talentplätze ihres Builds zu beschränken."
       },
       "PLAYER_RARITY": {
         "UNCOMMON_NAME": "Spielern ungewöhnliche Inhalte erlauben",

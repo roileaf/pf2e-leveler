@@ -42,6 +42,7 @@
             "SHOW": "显示",
             "HIDE": "隐藏",
             "SELECTED": "已选择",
+            "CUSTOM_FEATS_DISABLED": "GM已关闭玩家的自定义专长。",
             "ADD_CUSTOM_FEAT": "添加自定义专长",
             "ADD_CUSTOM_SPELL": "添加自定义法术",
             "ADD_CUSTOM_CANTRIP": "添加自定义戏法",
@@ -240,6 +241,10 @@
             "IGNORE_FREE_ARCHETYPE_DEDICATION_LOCK": {
                 "NAME": "忽略免费变体入门锁定",
                 "HINT": "启用免费变体规则时，允许在免费变体栏位中选择新的入门专长，而不需要先从当前变体中选择另外两个专长。"
+            },
+            "PLAYER_CUSTOM_FEATS": {
+              "NAME": "允许玩家添加自定义专长",
+              "HINT": "允许非GM用户在升级工具中通过“添加自定义专长”添加任意专长。关闭后玩家只能使用其构筑提供的专长栏位。"
             },
             "PLAYER_RARITY": {
                 "UNCOMMON_NAME": "允许玩家使用罕见资源",

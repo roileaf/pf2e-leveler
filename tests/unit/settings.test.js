@@ -32,6 +32,16 @@ describe('registerSettings', () => {
     ui.windows = {};
   });
 
+  test('registers a world setting that lets players add custom feats by default', () => {
+    registerSettings();
+
+    const registration = game.settings.register.mock.calls.find(
+      ([moduleId, key]) => moduleId === 'pf2e-leveler' && key === 'playerAllowCustomFeats',
+    );
+
+    expect(registration?.[2]).toEqual(expect.objectContaining({ scope: 'world', config: true, type: Boolean, default: true }));
+  });
+
   test('gmContentGuidance onChange invalidates guidance and picker caches', () => {
     registerSettings();
 

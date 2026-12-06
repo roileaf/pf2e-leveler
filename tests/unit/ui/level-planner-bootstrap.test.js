@@ -2008,6 +2008,29 @@ describe('LevelPlanner bootstrap from existing actor', () => {
     expect(savePlan).toHaveBeenCalledWith(actor, planner.plan);
   });
 
+  it('hides Add Custom Feat from players when the GM turns it off', async () => {
+    const actor = createMockActor({ items: [] });
+    actor.class.slug = 'alchemist';
+    const planner = new LevelPlanner(actor);
+    planner.plan = createPlan('alchemist');
+    planner.selectedLevel = 5;
+    game.user.isGM = false;
+    global._testSettings = { 'pf2e-leveler': { ...(global._testSettings?.['pf2e-leveler'] ?? {}), playerAllowCustomFeats: false } };
+    const warn = jest.spyOn(ui.notifications, 'warn').mockImplementation(() => {});
+
+    try {
+      const context = await planner._buildLevelContext(ClassRegistry.get('alchemist'), planner._getVariantOptions());
+      expect(context.canAddCustomFeats).toBe(false);
+
+      planner._openCustomFeatPicker(5);
+      expect(warn).toHaveBeenCalled();
+    } finally {
+      game.user.isGM = true;
+      delete global._testSettings['pf2e-leveler'].playerAllowCustomFeats;
+      warn.mockRestore();
+    }
+  });
+
   it('still shows skill increases for normal non-imported plans', async () => {
     const actor = createMockActor({ items: [] });
     actor.class.slug = 'alchemist';

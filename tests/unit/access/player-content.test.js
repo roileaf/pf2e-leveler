@@ -1,5 +1,6 @@
 import { getCompendiumKeysForCategory } from '../../../scripts/compendiums/catalog.js';
 import { loadCompendiumCategory } from '../../../scripts/ui/character-wizard/loaders.js';
+import { canCurrentUserAddCustomFeats } from '../../../scripts/access/player-content.js';
 
 describe('player content restrictions', () => {
   afterEach(() => {
@@ -133,5 +134,15 @@ describe('player content restrictions', () => {
     expect(classes).toEqual(expect.arrayContaining([
       expect.objectContaining({ uuid: 'Item.world-class', sourcePackage: 'world' }),
     ]));
+  });
+
+  test.each([
+    [true, false, true],
+    [false, false, false],
+    [false, true, true],
+  ])('custom feats for a player when the GM setting is %p (isGM %p) -> %p', (allowed, isGM, expected) => {
+    game.user.isGM = isGM;
+    global._testSettings = { 'pf2e-leveler': { playerAllowCustomFeats: allowed } };
+    expect(canCurrentUserAddCustomFeats()).toBe(expected);
   });
 });

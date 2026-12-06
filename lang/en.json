@@ -56,6 +56,7 @@
       "SELECT_ADOPTED_ANCESTRY": "Choose the ancestry granted by this feat.",
       "SELECT_ANCESTRY": "Select ancestry",
       "CUSTOM_LEVEL_PLAN_HINT": "Use this section for extra planning outside the normal class schedule. Custom picks still affect planner awareness, prerequisites, and applied level-up choices.",
+      "CUSTOM_FEATS_DISABLED": "Your GM has turned off custom feats for players.",
       "ADD_CUSTOM_FEAT": "Add Custom Feat",
       "ADD_CUSTOM_SPELL": "Add Custom Spell",
       "ADD_CUSTOM_CANTRIP": "Add Custom Cantrip",
@@ -660,6 +661,10 @@
       "HIDE_RARE": {
         "NAME": "Start Feat Pickers with Rare Feats Hidden",
         "HINT": "Disables the Rare rarity filter when a feat picker opens. Users with access can turn the filter back on."
+      },
+      "PLAYER_CUSTOM_FEATS": {
+        "NAME": "Allow Players to Add Custom Feats",
+        "HINT": "Lets non-GM users add any feat through Add Custom Feat in the Level Planner. Turn off to limit players to the feat slots their build grants."
       },
       "PLAYER_RARITY": {
         "UNCOMMON_NAME": "Allow Players to Use Uncommon Content",

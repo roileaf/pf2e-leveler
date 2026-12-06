@@ -208,6 +208,15 @@ export function registerSettings() {
     onChange: () => invalidateContentPickers(),
   });
 
+  game.settings.register(MODULE_ID, 'playerAllowCustomFeats', {
+    name: game.i18n.localize('PF2E_LEVELER.SETTINGS.PLAYER_CUSTOM_FEATS.NAME'),
+    hint: game.i18n.localize('PF2E_LEVELER.SETTINGS.PLAYER_CUSTOM_FEATS.HINT'),
+    scope: 'world',
+    config: true,
+    type: Boolean,
+    default: true,
+  });
+
   game.settings.register(MODULE_ID, 'featSortMethod', {
     name: game.i18n.localize('PF2E_LEVELER.SETTINGS.FEAT_SORT.NAME'),
     hint: game.i18n.localize('PF2E_LEVELER.SETTINGS.FEAT_SORT.HINT'),

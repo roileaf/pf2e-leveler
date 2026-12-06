@@ -25,6 +25,7 @@ import { evaluatePredicate } from '../../utils/predicate.js';
 import { getActiveSkillConfigEntry, getActiveSkillSlugs, isActiveSkillSlug, normalizeSkillSlug, SKILL_ALIASES } from '../../utils/skill-slugs.js';
 import { getCreationData } from '../../creation/creation-store.js';
 import { isRepeatableFeat } from '../../utils/feat-limits.js';
+import { canCurrentUserAddCustomFeats } from '../../access/player-content.js';
 
 const MANUAL_SPELL_FEATS = new Set([
   'advanced-qi-spells',
@@ -174,6 +175,7 @@ export async function buildLevelContext(planner, classDef, options) {
     showCustomLevelPlan: true,
     customPlanOpen: planner._isCustomPlanOpen(level),
     customFeats,
+    canAddCustomFeats: canCurrentUserAddCustomFeats(),
     customSkillIncreaseGroups,
     customAvailableSkills,
     customSpellEntryOptions,

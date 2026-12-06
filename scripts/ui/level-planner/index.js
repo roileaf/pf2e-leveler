@@ -28,6 +28,7 @@ import { annotateFeat, buildABPContext, buildFeatGrantPreview, buildLoreSkillInc
 import { activateLevelPlannerListeners, syncPlannedFeatChoiceSkillRules, syncSameLevelSkillIncreaseFromFeatRules } from './listeners.js';
 import { buildSpellContext, buildClassSpellSection, buildCustomSpellEntryOptions, buildSpellSlotDisplay, detectNewSpellRank, findFeatLevel, getDedicationSelectionLimitsForPlanner, getActorSpellCounts, getFocusSpellsForLevel, getGrantedSpellsForLevel, getHighestRank, getSubclassSlug, ordinalRank, resolveSpellTradition, shouldExcludeOwnedSpellIdentityForPlanner } from './spells.js';
 import { mountPlanComments, collectPlannerCommentAnchors } from '../plan-comments-ui.js';
+import { canCurrentUserAddCustomFeats } from '../../access/player-content.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 const FEAT_PLAN_CATEGORIES = new Set(['classFeats', 'skillFeats', 'generalFeats', 'ancestryFeats', 'archetypeFeats', 'mythicFeats', 'dualClassFeats', 'customFeats']);
@@ -2451,6 +2452,11 @@ export class LevelPlanner extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   _openCustomFeatPicker(level, index = null) {
+    if (!canCurrentUserAddCustomFeats()) {
+      ui.notifications.warn(game.i18n.localize('PF2E_LEVELER.UI.CUSTOM_FEATS_DISABLED'));
+      return;
+    }
+
     const buildState = computeBuildState(this.actor, this.plan, level);
     const existingFeatUuids = new Set();
     for (const levelData of Object.values(this.plan?.levels ?? {})) {

@@ -874,9 +874,11 @@
                 <button type="button" data-action="viewFeat" data-uuid="{{this.feat.uuid}}" style="background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer;">
                   {{this.feat.name}}
                 </button>
+                {{#if ../canAddCustomFeats}}
                 <button type="button" data-action="openCustomFeatPicker" data-level="{{../selectedLevel}}" data-index="{{this.index}}" data-tooltip="{{localize 'PF2E_LEVELER.UI.CHANGE'}}" style="background: none; border: 0; padding: 0; color: inherit; cursor: pointer;">
                   <i class="fa-solid fa-pen-to-square"></i>
                 </button>
+                {{/if}}
                 <button type="button" data-action="removeCustomFeat" data-index="{{this.index}}" data-tooltip="{{localize 'PF2E_LEVELER.UI.REMOVE'}}" style="background: none; border: 0; padding: 0; color: inherit; cursor: pointer;">
                   <i class="fa-solid fa-xmark"></i>
                 </button>
@@ -1060,9 +1062,11 @@
               {{/each}}
               {{/each}}
               {{/if}}
+              {{#if canAddCustomFeats}}
               <button type="button" class="spell-add-btn" data-action="openCustomFeatPicker" data-level="{{selectedLevel}}" style="margin-top: 4px; padding: 4px 12px;">
                 <i class="fa-solid fa-plus"></i> {{localize "PF2E_LEVELER.UI.ADD_CUSTOM_FEAT"}}
               </button>
+              {{/if}}
             </div>
 
             <div class="planned-spells" style="margin-top: var(--leveler-spacing-md);">

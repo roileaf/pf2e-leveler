@@ -7,6 +7,10 @@ export function shouldRestrictContentForUser() {
   return !!game.user && !game.user.isGM;
 }
 
+export function canCurrentUserAddCustomFeats() {
+  return !shouldRestrictContentForUser() || game.settings.get(MODULE_ID, 'playerAllowCustomFeats') !== false;
+}
+
 export function getAllowedRaritiesForCurrentUser() {
   if (!shouldRestrictContentForUser()) return new Set(PLAYER_RARITIES);
 
