@@ -3,6 +3,7 @@
   "version": "3.12.41",
   "description": "Plan and auto-apply character level-ups for Pathfinder 2E",
   "main": "scripts/main.js",
+  "license": "MIT",
   "scripts": {
     "test": "jest --maxWorkers=50%",
     "test:watch": "jest --maxWorkers=50% --watch",

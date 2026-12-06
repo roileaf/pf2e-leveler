@@ -124,6 +124,7 @@ SF2e: classes are loaded from the active SF2e system compendiums, from Starfinde
 | Player Allow Uncommon | Allow players to select uncommon feats |
 | Player Allow Rare | Allow players to select rare feats |
 | Player Allow Unique | Allow players to select unique feats |
+| Allow Players to Add Custom Feats | Allow players to add any feat through Add Custom Feat in the Level Planner |
 | Starting Wealth Mode | Disabled / Items & Currency / Lump Sum / Custom gold limit |
 | Starting Equipment Gold Limit | Custom gold budget for level-1 equipment (Custom mode) |
 | Ancestral Paragon | Enable the Ancestral Paragon variant rule |
@@ -185,4 +186,4 @@ SF2e: classes are loaded from the active SF2e system compendiums, from Starfinde
 
 ## License
 
-MIT
+MIT. See [LICENSE](LICENSE).
