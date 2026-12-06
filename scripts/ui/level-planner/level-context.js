@@ -24,6 +24,7 @@ import { buildCustomSpellEntryOptions } from './spells.js';
 import { evaluatePredicate } from '../../utils/predicate.js';
 import { getActiveSkillConfigEntry, getActiveSkillSlugs, isActiveSkillSlug, normalizeSkillSlug, SKILL_ALIASES } from '../../utils/skill-slugs.js';
 import { getCreationData } from '../../creation/creation-store.js';
+import { isRepeatableFeat } from '../../utils/feat-limits.js';
 
 const MANUAL_SPELL_FEATS = new Set([
   'advanced-qi-spells',
@@ -1026,7 +1027,7 @@ function choiceSetTrainsSelectedSkill(flag, rules) {
 }
 
 function filterActorSelectedRepeatableFeatChoiceSets(planner, feat, source, choiceSets) {
-  if (!isRepeatablePlannerFeat(source)) return choiceSets;
+  if (!isRepeatableFeat(source)) return choiceSets;
   const actorSelections = getActorSelectedFeatChoiceValues(planner?.actor, feat, source);
   if (actorSelections.size === 0) return choiceSets;
 
@@ -1045,12 +1046,6 @@ function filterActorSelectedRepeatableFeatChoiceSets(planner, feat, source, choi
         !selectedValues.some((value) => plannerOptionMatchesChoiceValue(option, value))),
     };
   });
-}
-
-function isRepeatablePlannerFeat(source) {
-  const rawLimit = source?.system?.maxTakable ?? source?.maxTakable;
-  const limit = Number(rawLimit?.value ?? rawLimit);
-  return Number.isFinite(limit) && limit > 1;
 }
 
 function getActorSelectedFeatChoiceValues(actor, feat, source) {

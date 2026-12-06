@@ -7,6 +7,7 @@ import {
   isCompendiumUuidInCategory,
 } from '../system-support/profiles.js';
 import { getInnateSpellGrantUuids, hasEmbeddedSpellChoiceDescription } from '../utils/spell-description.js';
+import { isRepeatableFeat } from '../utils/feat-limits.js';
 
 const CATEGORY_TO_GROUP = {
   classFeats: 'class',
@@ -413,12 +414,6 @@ function canCreateDuplicateFeatSource(featEntry, item) {
   if (hasSyntheticRepeatableGrantChoice(featEntry)) return true;
   if (!isRepeatableFeat(item)) return false;
   return !hasChoiceSetRules(item) || hasMeaningfulChoiceSelection(featEntry);
-}
-
-function isRepeatableFeat(item) {
-  const rawLimit = item?.system?.maxTakable ?? item?.maxTakable;
-  const limit = Number(rawLimit?.value ?? rawLimit);
-  return Number.isFinite(limit) && limit > 1;
 }
 
 function hasChoiceSetRules(item) {

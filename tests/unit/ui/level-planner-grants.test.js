@@ -740,7 +740,7 @@ describe('level planner grant previews', () => {
     ]);
   });
 
-  test('keeps repeatable Iruxi Armaments choices as raw armament values', async () => {
+  test.each([3, null, Infinity])('keeps repeatable Iruxi Armaments choices as raw armament values (maxTakable %p)', async (maxTakable) => {
     global.fromUuid = jest.fn(async (uuid) => {
       if (uuid === 'feat-iruxi-armaments') {
         return {
@@ -751,7 +751,7 @@ describe('level planner grant previews', () => {
           system: {
             slug: 'iruxi-armaments',
             category: 'ancestry',
-            maxTakable: 3,
+            maxTakable,
             traits: { value: ['lizardfolk'], rarity: 'common' },
             rules: [
               {

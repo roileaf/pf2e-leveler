@@ -1294,7 +1294,7 @@ describe('applyFeats', () => {
     expect(mockActor.createEmbeddedDocuments).not.toHaveBeenCalled();
   });
 
-  test('creates selected repeatable feats already present on the actor by source id', async () => {
+  test.each([3, null, Infinity])('creates selected repeatable feats already present on the actor by source id (maxTakable %p)', async (maxTakable) => {
     const uuid = 'Compendium.pf2e.feats-srd.Item.iruxi-armaments';
     mockActor.items = [{
       type: 'feat',
@@ -1314,7 +1314,7 @@ describe('applyFeats', () => {
           slug: 'iruxi-armaments',
           level: { value: 1 },
           location: null,
-          maxTakable: 3,
+          maxTakable,
           rules: [{ key: 'ChoiceSet', flag: 'iruxiArmament' }],
         },
         toObject: jest.fn(() => ({
@@ -1324,7 +1324,7 @@ describe('applyFeats', () => {
             slug: 'iruxi-armaments',
             level: { value: 1 },
             location: null,
-            maxTakable: 3,
+            maxTakable,
             rules: [{ key: 'ChoiceSet', flag: 'iruxiArmament' }],
           },
         })),
