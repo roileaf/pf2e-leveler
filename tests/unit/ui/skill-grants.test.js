@@ -626,6 +626,77 @@ describe('CharacterWizard skills step grants', () => {
     ]));
   });
 
+  it('hides languages above the rarity players are allowed to pick', async () => {
+    global.CONFIG.PF2E.languages = {
+      common: { label: 'Common' },
+      elven: { label: 'Elven' },
+      sylvan: { label: 'Sylvan' },
+      akitonian: { label: 'Akitonian' },
+      wildsong: { label: 'Wildsong' },
+    };
+    global.game.pf2e.settings.campaign.languages = {
+      common: new Set(['elven']),
+      uncommon: new Set(['sylvan']),
+      rare: new Set(['akitonian']),
+      secret: new Set(['wildsong']),
+    };
+    global.game.user.isGM = false;
+    global.game.settings.get = jest.fn((moduleId, settingKey) => {
+      if (moduleId === MODULE_ID && settingKey === 'playerAllowUncommon') return true;
+      if (moduleId === MODULE_ID && ['playerAllowRare', 'playerAllowUnique'].includes(settingKey)) return false;
+      return {};
+    });
+    global.fromUuid = jest.fn(async (uuid) => (uuid === 'ancestry-uuid'
+      ? { system: { languages: { value: ['common'] }, additionalLanguages: { value: [], count: 1 } } }
+      : null));
+
+    const wizard = new CharacterWizard(createMockActor());
+    wizard.data.ancestry = { uuid: 'ancestry-uuid', slug: 'human', name: 'Human' };
+
+    const slugs = (await wizard._buildLanguageContext()).choosableLanguages.map((entry) => entry.slug);
+
+    expect(slugs).toEqual(expect.arrayContaining(['elven', 'sylvan']));
+    expect(slugs).not.toContain('akitonian');
+    expect(slugs).not.toContain('wildsong');
+  });
+
+  it('treats languages granted by level 1 class features as known', async () => {
+    global.fromUuid = jest.fn(async (uuid) => {
+      if (uuid === 'ancestry-uuid') {
+        return { system: { languages: { value: ['common'] }, additionalLanguages: { value: [], count: 1 } } };
+      }
+      if (uuid === 'druid-uuid') {
+        return {
+          uuid,
+          name: 'Druid',
+          system: {
+            items: {
+              wild: { level: 1, name: 'Wildsong', uuid: 'wildsong-feature-uuid' },
+              later: { level: 7, name: 'Later Feature', uuid: 'draconic-feature-uuid' },
+            },
+          },
+        };
+      }
+      if (uuid === 'wildsong-feature-uuid') {
+        return { uuid, name: 'Wildsong', system: { subfeatures: { languages: { granted: ['wildsong'] } } } };
+      }
+      if (uuid === 'draconic-feature-uuid') {
+        return { uuid, name: 'Later Feature', system: { subfeatures: { languages: { granted: ['draconic'] } } } };
+      }
+      return null;
+    });
+
+    const wizard = new CharacterWizard(createMockActor());
+    wizard.data.ancestry = { uuid: 'ancestry-uuid', slug: 'human', name: 'Human' };
+    wizard.data.class = { uuid: 'druid-uuid', slug: 'druid', name: 'Druid' };
+
+    const context = await wizard._buildLanguageContext();
+
+    expect(context.grantedLanguages.map((entry) => entry.slug)).toContain('wildsong');
+    expect(context.choosableLanguages.map((entry) => entry.slug)).not.toContain('wildsong');
+    expect(context.choosableLanguages.map((entry) => entry.slug)).toContain('draconic');
+  });
+
   it('keeps disallowed skills visible but marked as disallowed', async () => {
     const wizard = new CharacterWizard(createMockActor());
     wizard.currentStep = 19;

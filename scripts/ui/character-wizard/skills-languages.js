@@ -1,4 +1,5 @@
 import { SKILLS } from '../../constants.js';
+import { filterEntriesByRarityForCurrentUser } from '../../access/player-content.js';
 import { anyClassGrantsDeitySkill } from '../../classes/deity-skill.js';
 import { getClassArchetypeGrantedSkills, getClassSelectionData, getGrantedFeatChoiceValues } from '../../creation/creation-model.js';
 import {
@@ -43,7 +44,7 @@ export async function buildLanguageContext(wizard) {
   }));
 
   const allLanguageSlugs = Object.keys(langMap);
-  const choosable = allLanguageSlugs
+  const choosable = filterEntriesByRarityForCurrentUser(allLanguageSlugs
     .filter((slug) => !grantedSlugs.includes(slug) && slug !== 'CommonLanguage' && !unavailable.has(slug))
     .map((slug) => ({
       slug,
@@ -51,7 +52,7 @@ export async function buildLanguageContext(wizard) {
       rarity: rarityMap[slug] ?? 'common',
       suggested: suggestedSlugs.has(slug),
       selected: wizard.data.languages.includes(slug),
-    }))
+    })))
     .sort((a, b) => {
       if (a.suggested !== b.suggested) return a.suggested ? -1 : 1;
       return a.label.localeCompare(b.label);
@@ -130,6 +131,12 @@ async function scanItemForLanguages(wizard, item, result, seen = new Set()) {
       const granted = await fromUuid(rule.uuid).catch(() => null);
       if (granted) await scanItemForLanguages(wizard, granted, result, seen);
     }
+  }
+
+  for (const feature of Object.values(item.system?.items ?? {})) {
+    if (!feature?.uuid || feature.level > 1) continue;
+    const featureItem = await wizard._getCachedDocument(feature.uuid);
+    if (featureItem) await scanItemForLanguages(wizard, featureItem, result, seen);
   }
 }
 
@@ -846,6 +853,10 @@ function isUnrestrictedSkillChoiceSet(skillSlugs) {
   const activeSkills = getActiveSkillSlugs();
   if (set.size < activeSkills.length) return false;
   return activeSkills.every((slug) => set.has(slug));
+}
+
+export function getResolvedSkillChoiceSlugs(wizard) {
+  return [...buildResolvedSkillChoiceMap(wizard).keys()];
 }
 
 function buildResolvedSkillChoiceMap(wizard) {
