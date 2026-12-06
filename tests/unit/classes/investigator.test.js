@@ -13,4 +13,9 @@ describe('INVESTIGATOR progression', () => {
     expect(types).toContain('ancestryFeat');
     expect(types).toContain('skillIncrease');
   });
+
+  test('level 20 includes a skill increase', () => {
+    const types = getChoicesForLevel(INVESTIGATOR, 20).map((choice) => choice.type);
+    expect(types).toContain('skillIncrease');
+  });
 });
