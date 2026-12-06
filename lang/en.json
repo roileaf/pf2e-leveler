@@ -46,6 +46,8 @@
       "SHOW": "Show",
       "HIDE": "Hide",
       "SELECTED": "Selected",
+      "ALREADY_TRAINED": "Already trained",
+      "UNMET_PREREQUISITES": "Prerequisites no longer met",
       "PRIMARY": "Primary",
       "MAKE_PRIMARY": "Make Primary",
       "GRANTED_BY_FEAT": "Granted by {featName}",

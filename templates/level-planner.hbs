@@ -82,6 +82,23 @@
           </button>
         </div>
 
+        {{#if unmetFeatPrerequisites.length}}
+        <div class="level-section">
+          <div class="section-header">
+            <i class="section-header__icon fa-solid fa-exclamation-triangle"></i>
+            {{localize "PF2E_LEVELER.UI.UNMET_PREREQUISITES"}}
+          </div>
+          <div class="level-section__body">
+            {{#each unmetFeatPrerequisites}}
+            <div class="feat-slot__note">
+              <i class="fa-solid fa-circle-exclamation"></i>
+              {{this.name}}: {{this.unmet}}
+            </div>
+            {{/each}}
+          </div>
+        </div>
+        {{/if}}
+
         {{#if runicRepertoireReminders.length}}
         <div class="level-section">
           <div class="section-header">
@@ -344,7 +361,10 @@
             <div class="skill-btn-grid" style="margin-top: var(--leveler-spacing-sm);">
               {{#each this.options}}
               <button type="button" class="skill-btn {{#if this.selected}}selected{{/if}}" data-action="selectPlannedFeatChoice" data-category="classFeats" data-flag="{{../flag}}" data-value="{{this.value}}" data-grants-skill-training="{{#if ../grantsSkillTraining}}true{{else}}false{{/if}}" data-value-if-already-trained="{{../valueIfAlreadyTrained}}" {{#if this.disabled}}disabled{{/if}}>
-                <span class="skill-btn__name">{{this.label}}</span>
+                <span class="skill-btn__content">
+                  <span class="skill-btn__name">{{this.label}}</span>
+                  {{#if this.alreadyTrained}}<span class="skill-btn__hint">{{localize "PF2E_LEVELER.UI.ALREADY_TRAINED"}}</span>{{/if}}
+                </span>
               </button>
               {{/each}}
             </div>
@@ -442,7 +462,10 @@
             <div class="skill-btn-grid" style="margin-top: var(--leveler-spacing-sm);">
               {{#each this.options}}
               <button type="button" class="skill-btn {{#if this.selected}}selected{{/if}}" data-action="selectPlannedFeatChoice" data-category="generalFeats" data-flag="{{../flag}}" data-value="{{this.value}}" data-grants-skill-training="{{#if ../grantsSkillTraining}}true{{else}}false{{/if}}" data-value-if-already-trained="{{../valueIfAlreadyTrained}}" {{#if this.disabled}}disabled{{/if}}>
-                <span class="skill-btn__name">{{this.label}}</span>
+                <span class="skill-btn__content">
+                  <span class="skill-btn__name">{{this.label}}</span>
+                  {{#if this.alreadyTrained}}<span class="skill-btn__hint">{{localize "PF2E_LEVELER.UI.ALREADY_TRAINED"}}</span>{{/if}}
+                </span>
               </button>
               {{/each}}
             </div>
@@ -555,7 +578,10 @@
             <div class="skill-btn-grid" style="margin-top: var(--leveler-spacing-sm);">
               {{#each this.options}}
               <button type="button" class="skill-btn {{#if this.selected}}selected{{/if}}" data-action="selectPlannedFeatChoice" data-category="ancestryFeats" data-flag="{{../flag}}" data-value="{{this.value}}" data-grants-skill-training="{{#if ../grantsSkillTraining}}true{{else}}false{{/if}}" data-value-if-already-trained="{{../valueIfAlreadyTrained}}" {{#if this.disabled}}disabled{{/if}}>
-                <span class="skill-btn__name">{{this.label}}</span>
+                <span class="skill-btn__content">
+                  <span class="skill-btn__name">{{this.label}}</span>
+                  {{#if this.alreadyTrained}}<span class="skill-btn__hint">{{localize "PF2E_LEVELER.UI.ALREADY_TRAINED"}}</span>{{/if}}
+                </span>
               </button>
               {{/each}}
             </div>
@@ -681,7 +707,10 @@
             <div class="skill-btn-grid" style="margin-top: var(--leveler-spacing-sm);">
               {{#each this.options}}
               <button type="button" class="skill-btn {{#if this.selected}}selected{{/if}}" data-action="selectPlannedFeatChoice" data-category="archetypeFeats" data-flag="{{../flag}}" data-value="{{this.value}}" data-grants-skill-training="{{#if ../grantsSkillTraining}}true{{else}}false{{/if}}" data-value-if-already-trained="{{../valueIfAlreadyTrained}}" {{#if this.disabled}}disabled{{/if}}>
-                <span class="skill-btn__name">{{this.label}}</span>
+                <span class="skill-btn__content">
+                  <span class="skill-btn__name">{{this.label}}</span>
+                  {{#if this.alreadyTrained}}<span class="skill-btn__hint">{{localize "PF2E_LEVELER.UI.ALREADY_TRAINED"}}</span>{{/if}}
+                </span>
               </button>
               {{/each}}
             </div>
@@ -900,7 +929,10 @@
               <div class="skill-btn-grid" style="margin-top: var(--leveler-spacing-sm);">
                 {{#each this.options}}
                 <button type="button" class="skill-btn {{#if this.selected}}selected{{/if}}" data-action="selectPlannedFeatChoice" data-category="customFeats" data-index="{{../../index}}" data-flag="{{../flag}}" data-value="{{this.value}}" data-grants-skill-training="{{#if ../grantsSkillTraining}}true{{else}}false{{/if}}" data-value-if-already-trained="{{../valueIfAlreadyTrained}}" {{#if this.disabled}}disabled{{/if}}>
-                  <span class="skill-btn__name">{{this.label}}</span>
+                  <span class="skill-btn__content">
+                    <span class="skill-btn__name">{{this.label}}</span>
+                    {{#if this.alreadyTrained}}<span class="skill-btn__hint">{{localize "PF2E_LEVELER.UI.ALREADY_TRAINED"}}</span>{{/if}}
+                  </span>
                 </button>
                 {{/each}}
               </div>
@@ -966,7 +998,10 @@
               <div class="skill-btn-grid" style="margin-top: var(--leveler-spacing-sm);">
                 {{#each this.options}}
                 <button type="button" class="skill-btn {{#if this.selected}}selected{{/if}}" data-action="selectPlannedFeatChoice" data-category="customFeats" data-index="{{../../index}}" data-flag="{{../flag}}" data-value="{{this.value}}" data-grants-skill-training="{{#if ../grantsSkillTraining}}true{{else}}false{{/if}}" data-value-if-already-trained="{{../valueIfAlreadyTrained}}" {{#if this.disabled}}disabled{{/if}}>
-                  <span class="skill-btn__name">{{this.label}}</span>
+                  <span class="skill-btn__content">
+                    <span class="skill-btn__name">{{this.label}}</span>
+                    {{#if this.alreadyTrained}}<span class="skill-btn__hint">{{localize "PF2E_LEVELER.UI.ALREADY_TRAINED"}}</span>{{/if}}
+                  </span>
                 </button>
                 {{/each}}
               </div>

@@ -611,3 +611,96 @@ describe('validatePlan', () => {
     expect(result.levelResults[21]).toBeUndefined();
   });
 });
+
+describe('planned feats checked against the build at their level', () => {
+  const quietAllies = {
+    uuid: 'quiet-allies',
+    name: 'Quiet Allies',
+    slug: 'quiet-allies',
+    traits: ['general', 'skill'],
+    system: { prerequisites: { value: [{ value: 'expert in Stealth' }] } },
+  };
+
+  function createTrainedActor(level = 1) {
+    const actor = createMockActor();
+    actor.system.details.level.value = level;
+    actor.system.skills.stealth = { rank: 1, value: 1 };
+    actor.system.skills.athletics = { rank: 1, value: 1 };
+    return actor;
+  }
+
+  function createPlanWithLevelFourSkillFeat(levelThreeIncrease, skillFeat = quietAllies) {
+    const plan = createPlan('alchemist');
+    setLevelSkillIncrease(plan, 3, { skill: levelThreeIncrease, toRank: 2 });
+    setLevelFeat(plan, 4, 'classFeats', { uuid: 'class-feat', name: 'Class Feat', slug: 'class-feat' });
+    setLevelFeat(plan, 4, 'skillFeats', skillFeat);
+    return plan;
+  }
+
+  beforeEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  test('accepts a feat whose prerequisites are met by an earlier level', () => {
+    const plan = createPlanWithLevelFourSkillFeat('stealth');
+
+    expect(validateLevel(plan, ALCHEMIST, 4, {}, createTrainedActor()).status).toBe(PLAN_STATUS.COMPLETE);
+  });
+
+  test('warns when an earlier level change breaks a later feat prerequisite', () => {
+    const plan = createPlanWithLevelFourSkillFeat('athletics');
+
+    const result = validateLevel(plan, ALCHEMIST, 4, {}, createTrainedActor());
+
+    expect(result.status).toBe(PLAN_STATUS.WARNING);
+    expect(result.issues).toContainEqual({
+      severity: 'warning',
+      message: 'Quiet Allies: prerequisites not met (expert in Stealth)',
+    });
+  });
+
+  test('does not flag prerequisites the checker cannot verify', () => {
+    const plan = createPlanWithLevelFourSkillFeat('athletics', {
+      ...quietAllies,
+      system: { prerequisites: { value: [{ value: "you don't have an animal companion, construct companion, or other companion that functions similarly" }] } },
+    });
+
+    expect(validateLevel(plan, ALCHEMIST, 4, {}, createTrainedActor()).status).toBe(PLAN_STATUS.COMPLETE);
+  });
+
+  test('leaves levels the actor has already reached alone', () => {
+    const plan = createPlanWithLevelFourSkillFeat('athletics');
+
+    expect(validateLevel(plan, ALCHEMIST, 4, {}, createTrainedActor(4)).status).toBe(PLAN_STATUS.COMPLETE);
+  });
+
+  test('warns when a skill training choice picks a skill that is already trained', () => {
+    const plan = createPlanWithLevelFourSkillFeat('athletics', {
+      uuid: 'skill-training',
+      name: 'Skill Training',
+      slug: 'skill-training',
+      choices: { skill: 'stealth' },
+      dynamicSkillRules: [{ skill: 'stealth', value: 1, source: 'choice:skill' }],
+    });
+
+    const result = validateLevel(plan, ALCHEMIST, 4, {}, createTrainedActor());
+
+    expect(result.status).toBe(PLAN_STATUS.WARNING);
+    expect(result.issues).toContainEqual({
+      severity: 'warning',
+      message: 'Skill Training: Stealth is already trained',
+    });
+  });
+
+  test('accepts a skill training choice for an untrained skill', () => {
+    const plan = createPlanWithLevelFourSkillFeat('athletics', {
+      uuid: 'skill-training',
+      name: 'Skill Training',
+      slug: 'skill-training',
+      choices: { skill: 'arcana' },
+      dynamicSkillRules: [{ skill: 'arcana', value: 1, source: 'choice:skill' }],
+    });
+
+    expect(validateLevel(plan, ALCHEMIST, 4, {}, createTrainedActor()).status).toBe(PLAN_STATUS.COMPLETE);
+  });
+});
