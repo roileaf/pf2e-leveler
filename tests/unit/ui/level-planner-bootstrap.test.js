@@ -4383,6 +4383,91 @@ describe('LevelPlanner bootstrap from existing actor', () => {
     }
   });
 
+  it('marks skills already trained before the level as unavailable for Skill Training', async () => {
+    const originalConfig = global.CONFIG;
+    const originalFromUuid = global.fromUuid;
+
+    global.CONFIG = {
+      ...(originalConfig ?? {}),
+      PF2E: {
+        ...(originalConfig?.PF2E ?? {}),
+        skills: {
+          arcana: 'Arcana',
+          athletics: 'Athletics',
+          stealth: 'Stealth',
+        },
+      },
+    };
+
+    const actor = createMockActor({
+      items: [],
+      system: {
+        details: { level: { value: 1 }, xp: { value: 0, max: 1000 } },
+        skills: {
+          arcana: { rank: 2, value: 2 },
+          athletics: { rank: 0, value: 0 },
+          stealth: { rank: 0, value: 0 },
+        },
+      },
+    });
+    actor.class.slug = 'alchemist';
+
+    const planner = new LevelPlanner(actor);
+    planner.plan = createPlan('alchemist');
+    planner.selectedLevel = 2;
+    planner.plan.levels[2].skillFeats = [{ uuid: 'skill-training', name: 'Skill Training', slug: 'skill-training', choices: {} }];
+
+    global.fromUuid = jest.fn(async (uuid) => (uuid === 'skill-training'
+      ? {
+          uuid,
+          name: 'Skill Training',
+          slug: 'skill-training',
+          system: {
+            description: { value: '<p>You become trained in the skill of your choice.</p>' },
+            traits: { value: ['general', 'skill'] },
+            rules: [
+              { key: 'ChoiceSet', flag: 'skill', prompt: 'Select a skill.', choices: { config: 'skills' } },
+              { key: 'ActiveEffectLike', mode: 'upgrade', path: 'system.skills.{item|flags.pf2e.rulesSelections.skill}.rank', value: 1 },
+            ],
+          },
+        }
+      : null));
+
+    try {
+      const context = await planner._buildLevelContext(ClassRegistry.get('alchemist'), planner._getVariantOptions());
+      const skillSet = context.skillFeat.grantChoiceSets.find((entry) => entry.flag === 'skill');
+      expect(skillSet.grantsSkillTraining).toBe(true);
+      expect(skillSet.options).toEqual(expect.arrayContaining([
+        expect.objectContaining({ value: 'arcana', disabled: true, alreadyTrained: true }),
+        expect.objectContaining({ value: 'stealth', disabled: false, alreadyTrained: false }),
+      ]));
+    } finally {
+      global.CONFIG = originalConfig;
+      global.fromUuid = originalFromUuid;
+    }
+  });
+
+  it('lists planned feats whose prerequisites an earlier level no longer provides', async () => {
+    const actor = createMockActor({ items: [] });
+    actor.system.skills.stealth = { rank: 1, value: 1 };
+    actor.system.skills.athletics = { rank: 1, value: 1 };
+
+    const planner = new LevelPlanner(actor);
+    planner.plan = createPlan('alchemist');
+    planner.plan.levels[3].skillIncreases = [{ skill: 'athletics', toRank: 2 }];
+    planner.plan.levels[4].skillFeats = [{
+      uuid: 'quiet-allies',
+      name: 'Quiet Allies',
+      slug: 'quiet-allies',
+      system: { prerequisites: { value: [{ value: 'expert in Stealth' }] } },
+    }];
+    planner.selectedLevel = 4;
+
+    const context = await planner._buildLevelContext(ClassRegistry.get('alchemist'), planner._getVariantOptions());
+
+    expect(context.unmetFeatPrerequisites).toEqual([{ name: 'Quiet Allies', unmet: 'expert in Stealth' }]);
+  });
+
   it('builds custom feat special choice sets for Additional Lore and Multilingual', async () => {
     const originalConfig = global.CONFIG;
     const originalFromUuid = global.fromUuid;

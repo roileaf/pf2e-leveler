@@ -3,7 +3,10 @@ import { ClassRegistry } from '../classes/registry.js';
 import { getChoicesForLevel, getGradualBoostGroupLevels, getSkillFeatRestriction, getSkillIncreaseSelection } from '../classes/progression.js';
 import { featMatchesSkills } from '../feats/feat-filter.js';
 import { resolveSubclassSpells } from '../data/subclass-spells.js';
-import { getIntelligenceBenefitCount } from './build-state.js';
+import { computeBuildState, getIntelligenceBenefitCount } from './build-state.js';
+import { checkPrerequisites } from '../prerequisites/prerequisite-checker.js';
+import { parseAllPrerequisiteNodes } from '../prerequisites/parsers.js';
+import { PLAN_FEAT_KEYS } from '../utils/feat-skill-rules.js';
 import { getAllPlannedFeatsWithTakenLevel } from './plan-model.js';
 import { getSpellbookBonusCantripSelectionCount } from './spellbook-feats.js';
 import { resolveClassEdition } from '../classes/editions.js';
@@ -13,6 +16,9 @@ import { getMaxSkillRank } from '../utils/pf2e-api.js';
 import { collectArchetypeSpellcastingConfigs } from '../utils/spellcasting-support.js';
 import { doesFeatMatchRequiredSecondLevelClassFeat, getRequiredSecondLevelClassFeatForActor } from '../classes/class-archetype-requirements.js';
 import { normalizeSkillSlug } from '../utils/skill-slugs.js';
+
+// Custom feats are free-form bonus picks, usually granted with their prerequisites waived.
+const PREREQUISITE_CHECKED_FEAT_KEYS = PLAN_FEAT_KEYS.filter((key) => key !== 'customFeats');
 
 export function validatePlan(plan, options = {}, actor = null) {
   const classDef = ClassRegistry.get(plan.classSlug, actor);
@@ -67,6 +73,12 @@ export function validateLevel(plan, classDef, level, options = {}, actor = null)
     if (issue.severity !== 'error') hasWarning = true;
   }
 
+  const plannedFeatIssues = validatePlannedFeatsAgainstBuild(plan, level, actor);
+  if (plannedFeatIssues.length > 0) {
+    issues.push(...plannedFeatIssues);
+    hasWarning = true;
+  }
+
   if (issues.some((i) => i.severity === 'error')) {
     return { status: PLAN_STATUS.INCOMPLETE, issues };
   }
@@ -74,6 +86,64 @@ export function validateLevel(plan, classDef, level, options = {}, actor = null)
     return { status: PLAN_STATUS.WARNING, issues };
   }
   return { status: PLAN_STATUS.COMPLETE, issues: [] };
+}
+
+function validatePlannedFeatsAgainstBuild(plan, level, actor) {
+  if (!isPlannedAheadOfActor(level, actor)) return [];
+
+  const prerequisiteIssues = findUnmetFeatPrerequisites(plan, level, actor).map(({ feat, unmet }) => ({
+    severity: 'warning',
+    message: `${feat.name ?? 'Feat'}: prerequisites not met (${unmet.join(', ')})`,
+  }));
+  return [...prerequisiteIssues, ...findRedundantSkillTrainingChoices(plan, level, actor)];
+}
+
+// Re-checked on every validation so a change at an earlier level surfaces on the feats planned after it.
+export function findUnmetFeatPrerequisites(plan, level, actor) {
+  if (!isPlannedAheadOfActor(level, actor)) return [];
+
+  // Feats taken through an additional archetype can have prerequisites waived, which the build state can't see.
+  const feats = PREREQUISITE_CHECKED_FEAT_KEYS
+    .flatMap((key) => plan?.levels?.[level]?.[key] ?? [])
+    .filter((feat) => !feat?.additionalArchetype && parseAllPrerequisiteNodes(feat).length > 0);
+  if (feats.length === 0) return [];
+
+  const buildState = computeBuildState(actor, plan, level);
+  return feats.flatMap((feat) => {
+    const check = checkPrerequisites(feat, buildState);
+    if (check.met !== false) return [];
+    const unmet = check.results.filter((result) => result.met === false).map((result) => result.text);
+    return [{ feat, unmet }];
+  });
+}
+
+function findRedundantSkillTrainingChoices(plan, level, actor) {
+  const choices = PLAN_FEAT_KEYS
+    .flatMap((key) => plan?.levels?.[level]?.[key] ?? [])
+    .flatMap((feat) => (feat?.dynamicSkillRules ?? [])
+      .filter(isPlainSkillTrainingChoiceRule)
+      .map((rule) => ({ feat, skill: normalizeSkillSlug(rule.skill) })));
+  if (choices.length === 0) return [];
+
+  const skillsBeforeLevel = computeBuildState(actor, plan, level - 1).skills ?? {};
+  return choices
+    .filter(({ skill }) => (skillsBeforeLevel[skill] ?? 0) >= 1)
+    .map(({ feat, skill }) => ({
+      severity: 'warning',
+      message: `${feat.name ?? 'Feat'}: ${humanizeSkillSlug(skill)} is already trained`,
+    }));
+}
+
+// Choices that upgrade an already-trained skill (valueIfAlreadyTrained) are allowed to pick one.
+function isPlainSkillTrainingChoiceRule(rule) {
+  return String(rule?.source ?? '').startsWith('choice:')
+    && Number(rule.value) === 1
+    && rule.valueIfAlreadyTrained == null;
+}
+
+function isPlannedAheadOfActor(level, actor) {
+  if (!actor) return false;
+  return level > Number(actor.system?.details?.level?.value ?? 0);
 }
 
 function validateFeatGrantChoices(levelData) {

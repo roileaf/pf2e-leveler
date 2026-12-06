@@ -4,6 +4,7 @@ import { ClassRegistry } from '../../classes/registry.js';
 import { format } from '../../utils/i18n.js';
 import { getRunicRepertoireIncrease } from '../../classes/runesmith.js';
 import { getLevelData } from '../../plan/plan-model.js';
+import { findUnmetFeatPrerequisites } from '../../plan/plan-validator.js';
 import {
   buildFeatGrantRequirements,
   buildPlanFormulaProgressionRequirements,
@@ -162,6 +163,8 @@ export async function buildLevelContext(planner, classDef, options) {
     mythicFeat: extractFeat(levelData.mythicFeats),
     showDualClassFeat: choiceTypes.has('dualClassFeat'),
     dualClassFeat: extractFeat(levelData.dualClassFeats),
+    unmetFeatPrerequisites: findUnmetFeatPrerequisites(planner.plan, level, planner.actor)
+      .map(({ feat, unmet }) => ({ name: feat.name, unmet: unmet.join(', ') })),
     runicRepertoireReminders: buildRunicRepertoireReminders(
       classDef,
       ClassRegistry.get(planner.plan?.dualClassSlug),
@@ -985,7 +988,7 @@ async function buildPlannerFeatChoiceSets(planner, feat) {
   }
 
   const wizard = createPlannerChoiceWizard(planner);
-  const choiceSets = await parseChoiceSets(wizard, rules, feat.choices ?? {}, source);
+  const choiceSets = markSkillTrainingChoiceSets(await parseChoiceSets(wizard, rules, feat.choices ?? {}, source), rules);
   const fallbackSets = hasSkillFallbackText(source?.system?.description?.value ?? '')
     && !choiceSets.some((choiceSet) => choiceSet?.syntheticType === 'skill-training-fallback')
     ? await buildPlannerSkillFallbackChoiceSets(planner, feat, source)
@@ -1003,6 +1006,23 @@ async function buildPlannerFeatChoiceSets(planner, feat) {
   return availableChoiceSets
     .map((entry) => decoratePlannerChoiceSetForRender(planner, entry, feat))
     .filter((entry) => entry.choiceType === 'lore' || entry.options.length > 0);
+}
+
+// Skill Training authors a plain skill ChoiceSet whose selection feeds a rank-1 skill upgrade.
+function markSkillTrainingChoiceSets(choiceSets, rules) {
+  return choiceSets.map((choiceSet) => (
+    choiceSet.grantsSkillTraining !== true && choiceSetTrainsSelectedSkill(choiceSet.flag, rules)
+      ? { ...choiceSet, grantsSkillTraining: true }
+      : choiceSet
+  ));
+}
+
+function choiceSetTrainsSelectedSkill(flag, rules) {
+  const selectionPaths = ['pf2e', 'system'].map((scope) => `system.skills.{item|flags.${scope}.rulesSelections.${flag}}.rank`);
+  return (rules ?? []).some((rule) =>
+    rule?.key === 'ActiveEffectLike'
+    && Number(rule.value) === PROFICIENCY_RANKS.TRAINED
+    && selectionPaths.includes(rule.path));
 }
 
 function filterActorSelectedRepeatableFeatChoiceSets(planner, feat, source, choiceSets) {
@@ -1927,7 +1947,8 @@ async function collectGrantPreviewEntries({
   if (!item) return;
 
   if (includeChoiceSets) {
-    const parsedChoiceSets = (await parseChoiceSets(wizard, item.system?.rules ?? [], storedChoices, item))
+    const itemRules = item.system?.rules ?? [];
+    const parsedChoiceSets = markSkillTrainingChoiceSets(await parseChoiceSets(wizard, itemRules, storedChoices, item), itemRules)
       .filter((choiceSet) => !isPlannerManagedSyntheticGrantChoice(choiceSet));
     const fallbackChoiceSets = hasSkillFallbackText(item?.system?.description?.value ?? '')
       && !parsedChoiceSets.some((choiceSet) => choiceSet?.syntheticType === 'skill-training-fallback')
@@ -2266,13 +2287,14 @@ function decoratePlannerSkillChoiceOptions(planner, entry, feat, options) {
     const selectedHere = value === selected;
     const trainedBeforeLevel = (priorState.skills?.[value] ?? 0) >= 1;
     const selectedByIntBonus = selectedIntSkills.has(value);
-    const blocksTrainedSkill = entry?.allowTrainedSkillSelection !== true;
-    const disabled = !selectedHere
-      && ((blocksTrainedSkill && trainedBeforeLevel) || selectedByIntBonus || selectedElsewhere.has(value) || blockedSkills.has(value));
+    const alreadyTrained = !selectedHere && entry?.allowTrainedSkillSelection !== true && trainedBeforeLevel;
+    const disabled = alreadyTrained
+      || (!selectedHere && (selectedByIntBonus || selectedElsewhere.has(value) || blockedSkills.has(value)));
 
     return {
       ...option,
       disabled,
+      alreadyTrained,
     };
   });
 

@@ -78,7 +78,10 @@
   <div class="skill-btn-grid" style="margin-top: var(--leveler-spacing-sm);">
     {{#each this.options}}
     <button type="button" class="skill-btn {{#if this.selected}}selected{{/if}} {{#if this.isDisallowed}}wizard-item--disallowed{{/if}}" data-action="selectPlannedFeatChoice" data-category="{{../choiceCategory}}" data-flag="{{../flag}}" data-value="{{this.value}}" data-grants-skill-training="{{#if ../grantsSkillTraining}}true{{else}}false{{/if}}" data-value-if-already-trained="{{../valueIfAlreadyTrained}}" {{#if (or this.disabled this.guidanceSelectionBlocked)}}disabled{{/if}} data-tooltip="{{#if this.isDisallowed}}{{this.guidanceSelectionTooltip}}{{/if}}">
-      <span class="skill-btn__name">{{this.label}}</span>
+      <span class="skill-btn__content">
+        <span class="skill-btn__name">{{this.label}}</span>
+        {{#if this.alreadyTrained}}<span class="skill-btn__hint">{{localize "PF2E_LEVELER.UI.ALREADY_TRAINED"}}</span>{{/if}}
+      </span>
     </button>
     {{/each}}
   </div>
