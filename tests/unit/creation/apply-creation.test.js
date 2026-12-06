@@ -143,6 +143,71 @@ describe('applyCreation class archetype', () => {
   });
 });
 
+describe('applyCreation duplicate general feat grants', () => {
+  const FLEET = 'Compendium.pf2e.feats-srd.Item.fleet';
+  const ADDITIONAL_LORE = 'Compendium.pf2e.feats-srd.Item.additional-lore';
+
+  function grantingItem(name, type, flag) {
+    return {
+      uuid: `${name}-uuid`,
+      name,
+      toObject: () => ({
+        name,
+        type,
+        system: {
+          description: { value: '' },
+          level: { value: 1 },
+          rules: [
+            { key: 'ChoiceSet', flag, choices: { filter: ['item:level:1', 'item:trait:general'], itemType: 'feat' } },
+            { key: 'GrantItem', uuid: `{item|flags.system.rulesSelections.${flag}}` },
+          ],
+        },
+      }),
+    };
+  }
+
+  async function applyWithChoices(heritageChoice, featChoice) {
+    game.settings.get = jest.fn(() => false);
+    const actor = createMockActor({ items: [] });
+    actor.createEmbeddedDocuments = jest.fn(async (_type, docs) => docs);
+    actor.update = jest.fn(async () => {});
+    actor.testUserPermission = jest.fn(() => true);
+    game.users = [{ isGM: true, id: 'gm-user' }];
+    ChatMessage.create = jest.fn(async () => {});
+    const documents = {
+      'Versatile Human-uuid': grantingItem('Versatile Human', 'heritage', 'versatileHeritage'),
+      'General Training-uuid': grantingItem('General Training', 'feat', 'feat'),
+      [FLEET]: { uuid: FLEET, name: 'Fleet', type: 'feat', system: { maxTakable: 1, rules: [] } },
+      [ADDITIONAL_LORE]: { uuid: ADDITIONAL_LORE, name: 'Additional Lore', type: 'feat', system: { maxTakable: Infinity, rules: [] } },
+    };
+    global.fromUuid = jest.fn(async (uuid) => documents[uuid] ?? null);
+
+    const data = createCreationData();
+    data.heritage = { uuid: 'Versatile Human-uuid', name: 'Versatile Human' };
+    data.grantedFeatChoices = { 'Versatile Human-uuid': { versatileHeritage: heritageChoice } };
+    data.ancestryFeat = { uuid: 'General Training-uuid', name: 'General Training', choiceSets: [], choices: { feat: featChoice } };
+
+    await applyCreation(actor, data);
+
+    const created = actor.createEmbeddedDocuments.mock.calls.flatMap(([, docs]) => docs);
+    return (name) => created.find((doc) => doc.name === name).system.rules.find((rule) => rule.key === 'GrantItem');
+  }
+
+  it('stops a non-repeatable feat chosen by two grants from being granted twice', async () => {
+    const grantRule = await applyWithChoices(FLEET, FLEET);
+
+    expect(grantRule('Versatile Human').allowDuplicate).toBe(false);
+    expect(grantRule('General Training').allowDuplicate).toBe(false);
+  });
+
+  it('leaves grants of repeatable feats alone', async () => {
+    const grantRule = await applyWithChoices(ADDITIONAL_LORE, ADDITIONAL_LORE);
+
+    expect(grantRule('Versatile Human').allowDuplicate).toBeUndefined();
+    expect(grantRule('General Training').allowDuplicate).toBeUndefined();
+  });
+});
+
 describe('applyItem native ChoiceSet preselections', () => {
   it('preserves native elemental choice objects in rule selections and merges saved flags', async () => {
     const selected = { damageType: 'fire', slug: 'fire' };

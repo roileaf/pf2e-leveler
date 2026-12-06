@@ -3080,4 +3080,87 @@ describe('CharacterWizard feat step ancestry filtering', () => {
 
     expect(buildState.feats.has('envenom')).toBe(true);
   });
+
+  describe('selections made on the Feat Choices step', () => {
+    const HERITAGE = 'Compendium.pf2e.heritages.Item.versatile-human';
+    const NATURAL_SKILL = 'Compendium.pf2e.feats-srd.Item.natural-skill';
+    const FLEET = 'Compendium.pf2e.feats-srd.Item.fleet';
+    const fleet = {
+      uuid: FLEET,
+      name: 'Fleet',
+      type: 'feat',
+      slug: 'fleet',
+      system: {
+        slug: 'fleet',
+        level: { value: 1 },
+        maxTakable: 1,
+        traits: { value: ['general'], rarity: 'common' },
+        prerequisites: { value: [] },
+        rules: [],
+      },
+    };
+
+    function createHumanWizard() {
+      game.settings.get = jest.fn(() => false);
+      const actor = createMockActor({ items: [] });
+      const wizard = new CharacterWizard(actor);
+      wizard.data.ancestryFeat = {
+        uuid: 'Compendium.pf2e.feats-srd.Item.general-training',
+        name: 'General Training',
+        slug: 'general-training',
+        choiceSets: [{ flag: 'feat', prompt: 'Select a 1st-level general feat.', options: [] }],
+        choices: { feat: FLEET },
+      };
+      wizard.data.grantedFeatSections = [
+        { slot: HERITAGE, featName: 'Versatile Human', sourceName: 'Versatile Human', choiceSets: [{ flag: 'versatileHeritage', prompt: 'Select a 1st-level general feat.', options: [] }] },
+        { slot: NATURAL_SKILL, featName: 'Natural Skill', sourceName: 'Natural Skill', choiceSets: [{ flag: 'skillOne', prompt: 'Select a skill.', options: [{ value: 'crafting', label: 'Crafting' }] }] },
+      ];
+      wizard.data.grantedFeatChoices = { [NATURAL_SKILL]: { skillOne: 'crafting' } };
+      wizard._getClassTrainedSkills = jest.fn(async () => []);
+      wizard._getBackgroundTrainedSkills = jest.fn(async () => []);
+      wizard._buildCreationAbilityModifiers = jest.fn(async () => ({}));
+      wizard._collectHeritageGrantedTraits = jest.fn(async () => []);
+      wizard._collectSenses = jest.fn(async () => []);
+      wizard._getCachedDocument = jest.fn(async (uuid) => (uuid === FLEET ? fleet : null));
+      return { actor, wizard };
+    }
+
+    it('marks a feat chosen through another grant as taken in the next grant picker', async () => {
+      const { actor, wizard } = createHumanWizard();
+
+      const buildState = await wizard._buildCreationFeatBuildState('class', { excludeChoice: { slot: HERITAGE, flag: 'versatileHeritage' } });
+      const picker = new FeatPicker(actor, 'custom', 1, buildState, jest.fn());
+      picker.allFeats = [{ ...fleet }];
+      const [result] = picker._applyFilters();
+
+      expect(result.alreadyTaken).toBe(true);
+    });
+
+    it('does not mark the picker’s own current selection as taken', async () => {
+      const { wizard } = createHumanWizard();
+
+      const buildState = await wizard._buildCreationFeatBuildState('class', { excludeChoice: { slot: 'ancestry', flag: 'feat' } });
+
+      expect(buildState.feats.has('fleet')).toBe(false);
+    });
+
+    it('opens grant feat pickers without counting their own selection', async () => {
+      const { wizard } = createHumanWizard();
+      wizard._hydrateChoiceSets = jest.fn(async (choiceSets) => choiceSets.map((choiceSet) => ({ ...choiceSet, isFeatChoice: true })));
+      wizard._buildCreationFeatBuildState = jest.fn(async () => ({ feats: new Set(), skills: {} }));
+      wizard._renderPickerInFront = jest.fn();
+
+      await wizard._openFeatChoicePicker(HERITAGE, 'versatileHeritage');
+
+      expect(wizard._buildCreationFeatBuildState).toHaveBeenCalledWith('class', { excludeChoice: { slot: HERITAGE, flag: 'versatileHeritage' } });
+    });
+
+    it('counts skill training chosen in an earlier picker toward later prerequisites', async () => {
+      const { wizard } = createHumanWizard();
+
+      const buildState = await wizard._buildCreationFeatBuildState();
+
+      expect(buildState.skills.crafting).toBe(1);
+    });
+  });
 });

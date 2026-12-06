@@ -21,6 +21,7 @@ import { getCreationLoreSkillNames } from './creation-model.js';
 import { getAncestryAttributeSlots } from './heritage-attributes.js';
 import { getEquipmentTotalCp, getStartingEquipmentBudgetCp, startingCurrencyFromCp } from './starting-wealth.js';
 import { refillFocusPool } from '../utils/focus-pool.js';
+import { isRepeatableFeat } from '../utils/feat-limits.js';
 
 export async function applyCreation(actor, data, onProgress = null) {
   if (!isMythicEnabled() && data.mythicCalling) data = { ...data, mythicCalling: null };
@@ -148,6 +149,7 @@ export async function applyItem(actor, entry, type, choices = {}) {
   }
   const itemData = foundry.utils.deepClone(item.toObject());
   applyStoredChoices(itemData, choices);
+  await preventDuplicateFeatGrants(itemData);
   await actor.createEmbeddedDocuments('Item', [itemData]);
 }
 
@@ -241,6 +243,7 @@ async function applyFeat(actor, entry, group, level) {
   itemData.system.location = group === 'mythic-calling' ? group : `${group}-${level}`;
   itemData.system.level = { ...itemData.system.level, taken: level };
   applyStoredChoices(itemData, entry.choices ?? {});
+  await preventDuplicateFeatGrants(itemData);
   if (group === 'mythic-calling') {
     const existing = getActorItems(actor).find((owned) => owned.type === 'feat' && (
       getActorItemSourceId(owned) === entry.uuid || owned.uuid === entry.uuid
@@ -513,6 +516,7 @@ async function applyMissingGrantedFeatSection(actor, data, section) {
 
   const itemData = foundry.utils.deepClone(item.toObject());
   applyStoredChoices(itemData, getStoredChoiceSelections(data, uuid), section.choiceSets ?? []);
+  await preventDuplicateFeatGrants(itemData);
 
   const nestedSource = findNestedManualGrantedSourceItem(actor, data, section);
   if (nestedSource?.id) {
@@ -628,6 +632,18 @@ function applyStoredChoices(itemData, choices = {}, choiceSets = []) {
   for (const [flag, value] of entries) {
     const choiceRule = findChoiceRuleByFlag(itemData, flag);
     if (choiceRule) choiceRule.selection = value;
+  }
+}
+
+// Two grants (e.g. General Training and Versatile Human) can resolve to the same feat. PF2e
+// only skips a grant the actor already owns when allowDuplicate is off.
+async function preventDuplicateFeatGrants(itemData) {
+  const selections = itemData.flags?.pf2e?.rulesSelections ?? {};
+  for (const rule of itemData.system?.rules ?? []) {
+    if (rule?.key !== 'GrantItem' || rule.allowDuplicate === false) continue;
+    const uuid = resolveGrantRuleUuid(rule.uuid, selections);
+    const granted = uuid ? await fromUuid(uuid).catch(() => null) : null;
+    if (granted?.type === 'feat' && !isRepeatableFeat(granted)) rule.allowDuplicate = false;
   }
 }
 

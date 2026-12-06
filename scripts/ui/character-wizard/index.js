@@ -23,7 +23,7 @@ import { createMixedAncestryHeritage, getMixedAncestrySelectedValue, isMixedAnce
 import { areSkillTrainingChoicesComplete, buildFeatChoicesContext, buildSkillTrainingChoicesContext, buildSubclassChoicesContext, extractChoiceValue, findMatchingChoiceOption, formatChoiceLabel, getPendingChoices, getSelectedChoiceLabels, getSelectedFeatChoiceLabels, getSelectedSubclassChoiceLabels, hydrateChoiceSets, isHandlerManagedFocusSpellChoiceRenderSection, isRawValueChoiceSet, isSkillStepChoiceSet, parseChoiceSets, refreshGrantedFeatChoiceSections, buildMixedAncestryChoiceOptions, getSelectedHandlerChoiceSourceItems } from './choice-sets.js';
 import { buildApplyOverlayContext, getApplyPromptRows, getPromptMatchTexts, matchActivePromptRow, normalizePromptText, resolvePromptSelectionLabel } from './apply-overlay.js';
 import { buildSummaryContext } from './summary.js';
-import { buildLanguageContext, buildSelectedLoreSkillContext, buildSkillContext, collectWizardDeitySkillMap, collectFeatLanguageGrants, getBackgroundLoreChoice, getBackgroundLores, getBackgroundTrainedSkills, getLanguageMap, getActiveSkillSlugs, getSelectedSubclassChoiceSkillMap, getActiveSkillConfigEntry, normalizeLoreSkillName, parseSubclassLores } from './skills-languages.js';
+import { buildLanguageContext, buildSelectedLoreSkillContext, buildSkillContext, collectWizardDeitySkillMap, collectFeatLanguageGrants, getBackgroundLoreChoice, getBackgroundLores, getBackgroundTrainedSkills, getLanguageMap, getActiveSkillSlugs, getSelectedSubclassChoiceSkillMap, getResolvedSkillChoiceSlugs, getActiveSkillConfigEntry, normalizeLoreSkillName, parseSubclassLores } from './skills-languages.js';
 import { activateCharacterWizardListeners } from './listeners.js';
 import { buildFlexiblePreparationOptions, buildSpellContext, getSanitizedCurriculumSelections, limitCurriculumSelections, resolveFocusSpells, resolveGrantedSpells, resolveSummaryCurriculumSpells, resolveSummaryFocusSpells } from './spells.js';
 import { loadCommanderTactics, loadCompendium, loadCompendiumCategory, loadAncestries, loadBackgrounds, loadClasses, loadDeities, loadExemplarIkons, loadHeritages, loadInventorArmorModifications, loadInventorArmorOptions, loadInventorWeaponModifications, loadInventorWeaponOptions, loadKineticImpulses, loadOptionalClassArchetypes, loadRawHeritages, loadSubclasses, loadSubclassesForClass, loadTaggedClassFeatures, loadThaumaturgeImplements, loadTheses, parseCurriculum, parseSpellUuidsFromDescription, parseVesselSpell, resolveClassSubclassTag } from './loaders.js';
@@ -1172,7 +1172,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     const choiceSet = choiceSets.find((entry) => entry.flag === flag);
     if (!choiceSet?.isFeatChoice) return;
 
-    const buildState = await this._buildCreationFeatBuildState(slot === 'dualClass' ? 'dualClass' : 'class');
+    const buildState = await this._buildCreationFeatBuildState(slot === 'dualClass' ? 'dualClass' : 'class', { excludeChoice: { slot, flag } });
     const preset = this._buildFeatChoicePickerPreset(choiceSet, buildState);
     const targetLevel = Number(preset.maxLevel ?? 20) || 20;
 
@@ -1200,7 +1200,9 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     this._renderPickerInFront(picker);
   }
 
-  async _buildCreationFeatBuildState(target = 'class') {
+  // excludeChoice leaves out the feat-choice slot a picker is about to replace, so its
+  // current pick isn't shown as already taken.
+  async _buildCreationFeatBuildState(target = 'class', { excludeChoice = null } = {}) {
     const classEntry = target === 'dualClass' ? this.data.dualClass : this.data.class;
     const subclassEntry = target === 'dualClass' ? this.data.dualSubclass : this.data.subclass;
     const classSelections = getClassSelectionData(this.data, target);
@@ -1217,7 +1219,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
 
     const senses = await this._collectSenses();
     const [classSkillsForState, bgSkillsForState, deitySkills] = await Promise.all([this._getClassTrainedSkills(target), this._getBackgroundTrainedSkills(), collectWizardDeitySkillMap(this)]);
-    const allTrainedSkills = [...classSkillsForState, ...bgSkillsForState, ...(subclassEntry?.grantedSkills ?? []), ...getClassArchetypeGrantedSkills(this.data), ...deitySkills.keys(), ...(this.data.ancestryFeat?.grantedSkills ?? []), ...(this.data.ancestryParagonFeat?.grantedSkills ?? []), ...(this.data.classFeat?.grantedSkills ?? []), ...(this.data.dualClassFeat?.grantedSkills ?? []), ...(this.data.skillFeat?.grantedSkills ?? []), ...(this.data.mythicCalling?.grantedSkills ?? []), ...this.data.skills];
+    const allTrainedSkills = [...classSkillsForState, ...bgSkillsForState, ...(subclassEntry?.grantedSkills ?? []), ...getClassArchetypeGrantedSkills(this.data), ...deitySkills.keys(), ...(this.data.ancestryFeat?.grantedSkills ?? []), ...(this.data.ancestryParagonFeat?.grantedSkills ?? []), ...(this.data.classFeat?.grantedSkills ?? []), ...(this.data.dualClassFeat?.grantedSkills ?? []), ...(this.data.skillFeat?.grantedSkills ?? []), ...(this.data.mythicCalling?.grantedSkills ?? []), ...getResolvedSkillChoiceSlugs(this), ...this.data.skills];
     const skillsMap = Object.fromEntries(allTrainedSkills.map((s) => [s, 1]));
     const attributes = await this._buildCreationAbilityModifiers();
     const level = Number(this.actor?.system?.details?.level?.value ?? 1) || 1;
@@ -1226,8 +1228,9 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       subclassType: classSlug ? (CLASS_SUBCLASS_TYPES[classSlug] ?? null) : null,
     };
     const classes = classState.slug ? [classState] : [];
-    const passiveGrantedFeats = await this._collectCreationGrantedFeatEntries([this.data.ancestry, this.data.heritage, this.data.background, this.data.class, this.data.dualClass, subclassEntry, target === 'dualClass' ? this.data.subclass : this.data.dualSubclass]);
-    const featState = this._buildCreationSelectedFeatState([subclassEntry, target === 'dualClass' ? this.data.subclass : this.data.dualSubclass, this.data.ancestryFeat, this.data.ancestryParagonFeat, this.data.classFeat, this.data.dualClassFeat, this.data.skillFeat, this.data.mythicCalling, ...(this.data.grantedFeatSections ?? []), ...passiveGrantedFeats], classState);
+    const passiveGrantedFeats = await this._collectCreationGrantedFeatEntries([this.data.ancestry, this.data.heritage, this.data.background, this.data.class, this.data.dualClass, subclassEntry, target === 'dualClass' ? this.data.subclass : this.data.dualSubclass], excludeChoice);
+    const choiceSelectedFeats = await this._collectCreationChoiceSelectedFeatEntries(excludeChoice);
+    const featState = this._buildCreationSelectedFeatState([subclassEntry, target === 'dualClass' ? this.data.subclass : this.data.dualSubclass, this.data.ancestryFeat, this.data.ancestryParagonFeat, this.data.classFeat, this.data.dualClassFeat, this.data.skillFeat, this.data.mythicCalling, ...(this.data.grantedFeatSections ?? []), ...passiveGrantedFeats, ...choiceSelectedFeats], classState);
 
     const classDef = classSlug ? ClassRegistry.get(classSlug) : null;
     const classFeatures = new Set();
@@ -1289,10 +1292,11 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     return { feats, featAliasSources };
   }
 
-  async _collectCreationGrantedFeatEntries(entries) {
+  async _collectCreationGrantedFeatEntries(entries, excludeChoice = null) {
     const grantedFeats = [];
     const scanned = new Set();
     const added = new Set();
+    const excludedUuid = excludeChoice ? (this._getFeatChoiceContainer(excludeChoice.slot)?.uuid ?? excludeChoice.slot) : null;
 
     const scan = async (entry) => {
       if (!entry?.uuid || scanned.has(entry.uuid)) return;
@@ -1309,6 +1313,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
         ...(entry?.choices ?? {}),
         ...getGrantedFeatChoiceValues(this.data, entry.uuid),
       };
+      if (entry.uuid === excludedUuid) delete storedChoices[excludeChoice.flag];
 
       for (const rule of item.system?.rules ?? []) {
         if (rule?.key !== 'GrantItem' || typeof rule?.uuid !== 'string') continue;
@@ -1342,6 +1347,28 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
 
     for (const entry of entries ?? []) await scan(entry);
     return grantedFeats;
+  }
+
+  async _collectCreationChoiceSelectedFeatEntries(excludeChoice = null) {
+    const slots = ['ancestry', 'ancestryParagon', 'class', 'dualClass', 'skill', 'mythicCalling', ...(this.data.grantedFeatSections ?? []).map((section) => section.slot)];
+    const entries = [];
+
+    for (const slot of slots) {
+      const container = this._getFeatChoiceContainer(slot);
+      if (!container) continue;
+      const choices = this._getFeatChoiceValues(slot);
+      for (const choiceSet of container.choiceSets ?? []) {
+        if (slot === excludeChoice?.slot && choiceSet.flag === excludeChoice?.flag) continue;
+        const value = choices[choiceSet.flag];
+        if (typeof value !== 'string' || value === '[object Object]') continue;
+        const uuid = findMatchingChoiceOption(choiceSet.options ?? [], value)?.uuid ?? (value.startsWith('Compendium.') ? value : null);
+        const item = uuid ? await this._getCachedDocument(uuid) : null;
+        if (String(item?.type ?? '').toLowerCase() !== 'feat') continue;
+        entries.push({ uuid, name: item.name, slug: item.slug ?? item.system?.slug ?? slugify(item.name ?? '') });
+      }
+    }
+
+    return entries;
   }
 
   _getCreationSubclassFeatAlias(slug, classState) {
