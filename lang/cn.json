@@ -144,6 +144,7 @@
             "OPTIONS": "选项",
             "PREREQ_UNMET_BLOCKED": "此专长已被锁定，因为一个或多个先决条件明确未满足。",
             "ARCHETYPE_DEDICATION_LOCK": "请先从当前变体中选择另外两个专长以完成该变体",
+            "ARCHETYPE_ARTIFACT_REQUIREMENT": "{artifact}（变体神器）",
             "ARCHETYPE_UNLOCK": "入门等级 {level}+",
             "TRAIT_EXCLUDE": "排除此特征",
             "TRAIT_INCLUDE": "包含此特征",

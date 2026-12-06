@@ -165,6 +165,7 @@
       "PREREQ_UNVERIFIED_HINT": "This prerequisite could not be verified automatically. You can still select the feat unless another prerequisite is explicitly unmet.",
       "PREREQ_UNMET_BLOCKED": "This feat is blocked because one or more prerequisites are explicitly unmet.",
       "ARCHETYPE_DEDICATION_LOCK": "Complete your current dedication by taking two other feats from that archetype first",
+      "ARCHETYPE_ARTIFACT_REQUIREMENT": "{artifact} (archetype artifact)",
       "ARCHETYPE_UNLOCK": "Dedication Lv {level}+",
       "ARCHETYPE_UNLOCK_HINT": "Selectable via dedication starting at level {level}.",
       "TRAIT_EXCLUDE": "Exclude trait",
