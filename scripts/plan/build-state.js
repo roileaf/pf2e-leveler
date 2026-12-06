@@ -1682,6 +1682,7 @@ function computeProficiencies(actor, classDefs, atLevel) {
     reflex: actor?.system?.saves?.reflex?.rank ?? PROFICIENCY_RANKS.UNTRAINED,
     will: actor?.system?.saves?.will?.rank ?? PROFICIENCY_RANKS.UNTRAINED,
     classdc: actor?.system?.attributes?.classDC?.rank ?? PROFICIENCY_RANKS.UNTRAINED,
+    spellcasting: actor?.system?.proficiencies?.spellcasting?.rank ?? PROFICIENCY_RANKS.UNTRAINED,
     // Armor (defense) proficiencies. Keys mirror the parser's slug for prereqs like
     // "Expert in Unarmored Defense" / "Trained in Light Armor" (the matcher strips
     // non-letters, so "unarmored-defense" and the parser's slug normalize identically).
@@ -1789,6 +1790,9 @@ function applyClassFeatureProficiency(proficiencies, feature) {
   } else if (key.includes('class-dc-expertise') || name.includes('class dc expertise')) {
     proficiencies.classdc = Math.max(proficiencies.classdc, PROFICIENCY_RANKS.EXPERT);
   }
+
+  const spellcasterRank = { 'legendary-spellcaster': PROFICIENCY_RANKS.LEGENDARY, 'master-spellcaster': PROFICIENCY_RANKS.MASTER, 'expert-spellcaster': PROFICIENCY_RANKS.EXPERT }[key];
+  if (spellcasterRank) proficiencies.spellcasting = Math.max(proficiencies.spellcasting, spellcasterRank);
 }
 
 function applyExplicitFeatureProficiencies(proficiencies, updates) {

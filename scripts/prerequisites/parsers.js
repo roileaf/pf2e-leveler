@@ -44,8 +44,31 @@ const RANK_CONNECTOR_PATTERN = '(?:in|en|at)';
 const OR_WORD_PATTERN = '(?:or|ou)';
 const AND_WORD_PATTERN = '(?:and|et)';
 
-// Subclass prerequisites written as "<name> [or <name>] <type>", e.g. "drone or turret exocortex".
-const SHARED_SUFFIX_SUBCLASS_TYPES = ['programming language', 'exocortex'];
+// Subclass prerequisites written as "<name>[, <name>,] [or <name>] <type>", e.g. "drone or turret exocortex"
+// or "flame, stone, storm, or wave order". The type word belongs to every name in the list.
+const SHARED_SUFFIX_SUBCLASS_TYPES = [
+  'programming language',
+  'exocortex',
+  'order',
+  'innovation',
+  'mystery',
+  'bloodline',
+  'patron',
+  'muse',
+  'racket',
+  'methodology',
+  'way',
+  'thesis',
+  'instinct',
+  'doctrine',
+  'research field',
+  'conscious mind',
+  'subconscious mind',
+  'hybrid study',
+];
+const SPELL_TRADITIONS = ['arcane', 'divine', 'occult', 'primal'];
+// Subclass types whose "<tradition> <type>" wording means "a <type> of that tradition".
+const TRADITION_SUBCLASS_TYPES = new Set(['bloodline', 'patron']);
 
 const RANK_PATTERN = new RegExp(
   `(${RANK_NAME_PATTERN})\\s+${RANK_CONNECTOR_PATTERN}\\s+(.+)`,
@@ -76,10 +99,20 @@ const ABILITY_NAMES = {
   konstitution: 'con',
   intelligenz: 'int',
   weisheit: 'wis',
+  str: 'str',
+  dex: 'dex',
+  con: 'con',
+  int: 'int',
+  wis: 'wis',
+  cha: 'cha',
 };
 
 // Matched against accent-stripped text so localized names like "Dextérité" resolve.
 const ABILITY_PATTERN = new RegExp(`\\b(${Object.keys(ABILITY_NAMES).join('|')})\\s+([+-]?\\d+)`, 'i');
+const ABILITY_LIST_PATTERN = new RegExp(
+  `^((?:${Object.keys(ABILITY_NAMES).join('|')})(?:\\s*,\\s*(?:or\\s+)?|\\s+or\\s+)(?:.+?))\\s+([+-]?\\d+)$`,
+  'i',
+);
 
 const LEVEL_PATTERN = /(\d+)(?:st|nd|rd|th)\s+level/i;
 const CLASS_HP_PATTERN =
@@ -106,7 +139,10 @@ const SPECIFIC_CANTRIP_PATTERN =
 const SPECIFIC_SPELL_PATTERN =
   /^(?:you\s+(?:can|must\s+be\s+able\s+to)\s+cast|able\s+to\s+cast|ability\s+to\s+cast)\s+the\s+(.+?)\s+spell$/i;
 const SPELLCASTING_TRADITION_PATTERN =
-  /^ability to cast\s+(arcane|divine|occult|primal)\s+spells?$/i;
+  /^(?:ability to cast\s+)?(arcane|divine|occult|primal)\s+spells?$/i;
+const SPELLCASTING_TRADITION_LIST_PATTERN = /^spellcasting class feature with the\s+(.+?)\s+traditions?$/i;
+const NAMED_SPELL_IN_PARENTHESES_PATTERN = /^(?:[a-z]+\s+)?spell\s+\(([^()]+)\)$/i;
+const ABILITY_TO_CAST_NAMED_SPELL_PATTERN = /^(?:ability|able) to cast\s+(?:the\s+)?(.+?)(?:\s+spell)?$/i;
 const SUBCLASS_TRADITION_PATTERN =
   /(bloodline|mystery|patron|order|conscious mind)\s+(?:that\s+grants?|with)\s+(?:the\s+)?(arcane|divine|occult|primal)\s+(?:spells?|spell list)/i;
 const GENERIC_BARD_MUSE_PATTERN = /^(?:bard muse|muse de barde)$/i;
@@ -171,6 +207,16 @@ const LIVING_CREATURE_PATTERN = /^(?:you\s+are\s+)?(?:a\s+)?living\s+creature$/i
 const HAND_COUNT_PATTERN = /^(two|three|four|five|six|\d+)\s+or\s+more\s+(?:hands|arms)$/i;
 const HAND_COUNT_WORDS = { two: 2, three: 3, four: 4, five: 5, six: 6 };
 const REACTION_IMPLEMENT_PATTERN = /^(?:an?\s+)?implement\s+that\s+grants\s+a\s+reaction$/i;
+// "a familiar", "at least one stance feat", "one or more domain spells": descriptions of
+// something the character has, never the name of a feat.
+const QUANTIFIED_REQUIREMENT_PATTERN =
+  /^(?:a|an|any|at\s+least|exactly|one\s+or\s+more|two\s+or\s+more|deity\s+who)\s/i;
+const WEAPON_CATEGORY_PROFICIENCY_PATTERN = new RegExp(
+  `^(${RANK_NAME_PATTERN})\\s+${RANK_CONNECTOR_PATTERN}\\s+(?:(simple|martial|advanced)\\s+weapons|(unarmed)\\s+attacks)$`,
+  'iu',
+);
+const RANK_WITHOUT_CONNECTOR_PATTERN = new RegExp(`^(${RANK_NAME_PATTERN})\\s+(.+)$`, 'iu');
+const RANK_AND_EITHER_PATTERN = new RegExp(`^(.+?)\\s+${AND_WORD_PATTERN}\\s+either\\s+(.+)$`, 'iu');
 
 const PROFICIENCY_SUBJECT_ALIASES = {
   perception: 'perception',
@@ -187,6 +233,12 @@ const PROFICIENCY_SUBJECT_ALIASES = {
   will: 'will',
   'will save': 'will',
   'will saves': 'will',
+  spellcasting: 'spellcasting',
+  'spell attack rolls and spell dcs': 'spellcasting',
+  'spell attack modifier and spell dc': 'spellcasting',
+  'spell attack rolls': 'spellcasting',
+  'spell dcs': 'spellcasting',
+  'spell dc': 'spellcasting',
 };
 
 const FALLBACK_SKILL_ALIASES = {
@@ -232,6 +284,9 @@ export function parsePrerequisite(text) {
   if (ASSURANCE_SAME_SKILL_PATTERN.test(baseText)) {
     return { type: 'assuranceRecallKnowledgeSkill', text: trimmed };
   }
+
+  const weaponCategoryMatch = tryParseWeaponCategoryProficiency(baseText, trimmed);
+  if (weaponCategoryMatch) return weaponCategoryMatch;
 
   const rankMatch = tryParseRankRequirement(baseText, trimmed);
   if (rankMatch) return rankMatch;
@@ -303,30 +358,50 @@ export function parsePrerequisite(text) {
   const heritageMatch = tryParseHeritageRequirement(baseText, trimmed);
   if (heritageMatch) return heritageMatch;
 
+  const ancestryFeatAccessMatch = tryParseAncestryFeatAccessRequirement(baseText, trimmed);
+  if (ancestryFeatAccessMatch) return ancestryFeatAccessMatch;
+
+  if (looksLikeDescriptiveRequirement(baseText)) return { type: 'unknown', text: trimmed };
+
   const subclassNode = tryParseSharedSuffixSubclassNode(baseText);
-  if (subclassNode?.kind === 'leaf') return { type: 'feat', slug: subclassNode.slug, text: trimmed };
+  if (subclassNode?.kind === 'leaf') {
+    const { kind: _kind, ...leaf } = subclassNode;
+    return { ...leaf, text: trimmed };
+  }
 
   const languageMatch = tryParseLanguageRequirement(baseText, trimmed);
   if (languageMatch) return languageMatch;
-
-  const ancestryFeatAccessMatch = tryParseAncestryFeatAccessRequirement(baseText, trimmed);
-  if (ancestryFeatAccessMatch) return ancestryFeatAccessMatch;
 
   return tryParseFeatRequirement(trimmed);
 }
 
 export function parsePrerequisiteNode(text) {
-  const normalized = String(text ?? '').trim();
+  const normalized = String(text ?? '').replace(/\s+/g, ' ').trim();
   if (!normalized) return { kind: 'unknown', type: 'unknown', text: normalized };
 
   const atomicUnknown = tryParseAtomicUnknownNode(normalized);
   if (atomicUnknown) return atomicUnknown;
 
+  const andClauses = splitClauses(normalized, ';');
+  if (andClauses.length > 1) {
+    return {
+      kind: 'all',
+      text: normalized,
+      children: andClauses.map((clause) => parsePrerequisiteNode(clause)),
+    };
+  }
+
+  const abilityListNode = tryParseAbilityListNode(normalized);
+  if (abilityListNode) return abilityListNode;
+
+  const traditionListNode = tryParseSpellcastingTraditionListNode(normalized);
+  if (traditionListNode) return traditionListNode;
+
   const rankEitherNode = tryParseRankWithEitherNode(normalized);
   if (rankEitherNode) return rankEitherNode;
 
-  const rankAlternativesNode = tryParseRankWithAlternativeSubjects(normalized);
-  if (rankAlternativesNode) return rankAlternativesNode;
+  const rankSubjectListNode = tryParseRankWithSubjectList(normalized);
+  if (rankSubjectListNode) return rankSubjectListNode;
 
   const subclassNode = tryParseSharedSuffixSubclassNode(normalized);
   if (subclassNode) return subclassNode;
@@ -340,15 +415,6 @@ export function parsePrerequisiteNode(text) {
 
   const featAlternativesNode = tryParseFeatAlternativeNode(normalized);
   if (featAlternativesNode) return featAlternativesNode;
-
-  const andClauses = splitClauses(normalized, ';');
-  if (andClauses.length > 1) {
-    return {
-      kind: 'all',
-      text: normalized,
-      children: andClauses.map((clause) => parsePrerequisiteNode(clause)),
-    };
-  }
 
   const orClauses = splitOnOr(normalized);
   if (orClauses.length > 1) {
@@ -399,6 +465,7 @@ function shouldKeepUnknownPrerequisiteAtomic(text) {
     SIGNATURE_TRICK_PATTERN,
     MULTIPLE_ANCESTRY_FEATS_PATTERN,
     AGE_REQUIREMENT_PATTERN,
+    QUANTIFIED_REQUIREMENT_PATTERN,
   ].some((pattern) => pattern.test(normalized));
 }
 
@@ -429,7 +496,7 @@ function tryParseRankRequirement(text, fullText = text) {
 
   const normalizedText = text.split(/[;,]/, 1)[0].trim();
   const match = normalizedText.match(RANK_PATTERN);
-  if (!match) return null;
+  if (!match) return tryParseRankWithoutConnector(normalizedText, fullText);
 
   const rankName = normalizeRankName(match[1]);
   const subject = normalizeRequirementText(match[2]);
@@ -460,6 +527,29 @@ function tryParseRankRequirement(text, fullText = text) {
     .trim();
   const key = PROFICIENCY_SUBJECT_ALIASES[normalizedSubject] ?? slugify(normalizedSubject);
   return { type: 'proficiency', key, minRank, text: fullText };
+}
+
+// "legendary Stealth": only accepted when the rest is exactly a skill name.
+function tryParseRankWithoutConnector(text, fullText) {
+  const match = text.match(RANK_WITHOUT_CONNECTOR_PATTERN);
+  if (!match) return null;
+  const minRank = PROFICIENCY_RANK_NAMES.indexOf(normalizeRankName(match[1]));
+  const skill = resolveExactSkillSlug(match[2]);
+  if (minRank < 0 || !skill) return null;
+  return { type: 'skill', skill, minRank, text: fullText };
+}
+
+function tryParseWeaponCategoryProficiency(text, fullText = text) {
+  const match = text.match(WEAPON_CATEGORY_PROFICIENCY_PATTERN);
+  if (!match) return null;
+  const minRank = PROFICIENCY_RANK_NAMES.indexOf(normalizeRankName(match[1]));
+  if (minRank < 0) return null;
+  return {
+    type: 'weaponFamilyProficiency',
+    family: (match[2] ?? match[3]).toLowerCase(),
+    minRank,
+    text: fullText,
+  };
 }
 
 function isGenericLoreRequirementSubject(subject) {
@@ -647,6 +737,15 @@ function tryParseDeityRequirement(text, fullText = text) {
 }
 
 function tryParseSpellcastingRequirement(text, fullText = text) {
+  const namedSpellInParenthesesMatch = fullText.match(NAMED_SPELL_IN_PARENTHESES_PATTERN);
+  if (namedSpellInParenthesesMatch) {
+    return {
+      type: 'spellcastingState',
+      spellSlug: slugify(namedSpellInParenthesesMatch[1]),
+      text: fullText,
+    };
+  }
+
   const subclassSpellMatch = text.match(SUBCLASS_SPELL_PATTERN);
   if (subclassSpellMatch) {
     return {
@@ -766,6 +865,15 @@ function tryParseSpellcastingRequirement(text, fullText = text) {
       type: 'classIdentity',
       subclassType: subclassTraditionMatch[1].toLowerCase(),
       tradition: subclassTraditionMatch[2].toLowerCase(),
+      text: fullText,
+    };
+  }
+
+  const namedSpellMatch = text.match(ABILITY_TO_CAST_NAMED_SPELL_PATTERN);
+  if (namedSpellMatch && !/\bspells$/i.test(namedSpellMatch[1])) {
+    return {
+      type: 'spellcastingState',
+      spellSlug: slugify(namedSpellMatch[1]),
       text: fullText,
     };
   }
@@ -1077,30 +1185,95 @@ function tryParseRankWithEitherNode(text) {
   };
 }
 
-function tryParseRankWithAlternativeSubjects(text) {
-  const match = String(text ?? '')
-    .trim()
-    .match(RANK_PATTERN);
-  if (!match) return null;
+// "trained in Arcana, Nature, or Religion" (any), "trained in Diplomacy and Society" (all),
+// "expert in Acrobatics and trained in Athletics", "trained in Nature, Charisma +1",
+// "trained in martial weapons and either Diplomacy or Intimidation".
+function tryParseRankWithSubjectList(text) {
+  const normalized = String(text ?? '').trim();
+  const match = normalized.match(RANK_PATTERN);
+  if (!match || match.index !== 0) return null;
 
   const rankName = match[1];
   const subjectsText = match[2].trim();
-
   if (subjectsText.includes('(')) return null;
-  if (RANK_PATTERN.test(subjectsText)) return null;
+  if (Object.prototype.hasOwnProperty.call(PROFICIENCY_SUBJECT_ALIASES, normalizeRequirementText(subjectsText))) return null;
 
-  const hasComma = subjectsText.includes(',');
+  const parseSubject = (subject) => parseRankSubject(rankName, subject);
+
+  const eitherMatch = subjectsText.match(RANK_AND_EITHER_PATTERN);
+  if (eitherMatch) {
+    return {
+      kind: 'all',
+      text: normalized,
+      children: [
+        ...splitAndList(eitherMatch[1]).map(parseSubject),
+        { kind: 'any', text: `either ${eitherMatch[2]}`, children: splitCommaOrList(eitherMatch[2]).map(parseSubject) },
+      ],
+    };
+  }
+
   const hasOr = new RegExp(`\\b${OR_WORD_PATTERN}\\b`, 'i').test(subjectsText);
-  if (!hasComma && !hasOr) return null;
+  const hasAnd = new RegExp(`\\b${AND_WORD_PATTERN}\\b`, 'i').test(subjectsText);
+  if (hasOr && hasAnd) return null;
 
-  const subjects = splitCommaOrList(subjectsText);
+  if (hasOr) {
+    const subjects = distributeSharedSuffix(splitCommaOrList(subjectsText), ['armor', 'weapons']);
+    if (subjects.length < 2) return null;
+    return { kind: 'any', text: normalized, children: subjects.map(parseSubject) };
+  }
+
+  const subjects = splitAndList(subjectsText);
   if (subjects.length < 2) return null;
+  return { kind: 'all', text: normalized, children: subjects.map(parseSubject) };
+}
 
+function parseRankSubject(rankName, subject) {
+  if (RANK_PATTERN.test(subject) && subject.match(RANK_PATTERN).index === 0) return parsePrerequisiteNode(subject);
+  // A clause that already means something alone ("Charisma +1", "8th level") keeps that meaning;
+  // a bare name ("Society") reads as a feat alone, so it takes the shared rank instead.
+  const standalone = parsePrerequisite(subject);
+  if (standalone.type !== 'feat' && standalone.type !== 'unknown' && !standalone.kind) return { kind: 'leaf', ...standalone };
+  return parsePrerequisiteNode(`${rankName} in ${subject}`);
+}
+
+function splitAndList(text) {
+  return String(text ?? '')
+    .split(new RegExp(`\\s*,\\s*(?:${AND_WORD_PATTERN}\\s+)?|\\s+${AND_WORD_PATTERN}\\s+`, 'i'))
+    .map((part) => part.trim())
+    .filter(Boolean);
+}
+
+// ["medium", "heavy armor"] -> ["medium armor", "heavy armor"] when the last item ends in a shared noun.
+function distributeSharedSuffix(subjects, nouns) {
+  const last = subjects[subjects.length - 1] ?? '';
+  const noun = nouns.find((candidate) => new RegExp(`\\s${candidate}$`, 'i').test(last));
+  if (!noun) return subjects;
+  return subjects.map((subject) => (
+    new RegExp(`\\b${noun}$`, 'i').test(subject) || /\s/.test(subject) ? subject : `${subject} ${noun}`
+  ));
+}
+
+function tryParseAbilityListNode(text) {
+  const match = normalizeRequirementText(text).match(ABILITY_LIST_PATTERN);
+  if (!match) return null;
+  const abilities = splitCommaOrList(match[1]).map((name) => ABILITY_NAMES[name]);
+  if (abilities.length < 2 || abilities.some((ability) => !ability)) return null;
+  const minValue = parseInt(match[2], 10);
+  const isModifier = /^[+-]/.test(match[2]);
   return {
     kind: 'any',
-    text: String(text ?? '').trim(),
-    children: subjects.map((subject) => parsePrerequisiteNode(`${rankName} in ${subject}`)),
+    text,
+    children: abilities.map((ability) => ({ kind: 'leaf', type: 'ability', ability, minValue, isModifier, text })),
   };
+}
+
+function tryParseSpellcastingTraditionListNode(text) {
+  const match = text.match(SPELLCASTING_TRADITION_LIST_PATTERN);
+  if (!match) return null;
+  const traditions = splitCommaOrList(match[1]).map((value) => value.toLowerCase());
+  if (traditions.length === 0 || traditions.some((tradition) => !SPELL_TRADITIONS.includes(tradition))) return null;
+  const leaves = traditions.map((tradition) => ({ kind: 'leaf', type: 'spellcastingState', tradition, text }));
+  return leaves.length === 1 ? leaves[0] : { kind: 'any', text, children: leaves };
 }
 
 function tryParseFeatAlternativeNode(text) {
@@ -1196,6 +1369,8 @@ function looksLikeDescriptiveRequirement(text) {
   if (SIGNATURE_TRICK_PATTERN.test(normalized)) return true;
   if (MULTIPLE_ANCESTRY_FEATS_PATTERN.test(normalized)) return true;
   if (AGE_REQUIREMENT_PATTERN.test(normalized)) return true;
+  if (QUANTIFIED_REQUIREMENT_PATTERN.test(normalized)) return true;
+  if (/\d/.test(normalized)) return true;
   if (/\b(your|class granting|hit points per level|modifier)\b/i.test(normalized)) return true;
   if (/\d+\s*\+\s*your\s+[a-z]+\s+modifier/i.test(normalized)) return true;
 
@@ -1317,11 +1492,14 @@ function tryParseSharedSuffixSubclassNode(text) {
     if (!match) continue;
 
     const typeSlug = slugify(subclassType);
-    const leaves = match[1]
-      .split(new RegExp(`\\s*,\\s*(?:${OR_WORD_PATTERN}\\s+)?|\\s+${OR_WORD_PATTERN}\\s+`, 'i'))
-      .map((name) => name.trim())
-      .filter(Boolean)
-      .map((name) => ({ kind: 'leaf', type: 'feat', slug: `${slugify(name)}-${typeSlug}`, text: `${name} ${subclassType}` }));
+    const leaves = splitCommaOrList(match[1]).map((name) => {
+      const tradition = name.toLowerCase();
+      const leafText = `${name} ${subclassType}`;
+      if (TRADITION_SUBCLASS_TYPES.has(subclassType) && SPELL_TRADITIONS.includes(tradition)) {
+        return { kind: 'leaf', type: 'classIdentity', subclassType, tradition, text: leafText };
+      }
+      return { kind: 'leaf', type: 'feat', slug: `${slugify(name)}-${typeSlug}`, text: leafText };
+    });
     if (leaves.length === 0) return null;
     return leaves.length === 1 ? { ...leaves[0], text: normalized } : { kind: 'any', text: normalized, children: leaves };
   }
@@ -1462,6 +1640,14 @@ function resolveSkillSlug(subject) {
   if (exact) return exact;
 
   return getActiveSkillSlugs().find((skill) => normalized.includes(normalizeRequirementToken(skill))) ?? null;
+}
+
+function resolveExactSkillSlug(subject) {
+  const normalized = normalizeRequirementToken(subject);
+  if (!normalized) return null;
+  const activeSkill = normalizeSkillSlug(normalized);
+  if (isActiveSkillSlug(activeSkill)) return activeSkill;
+  return getSkillAliasLookup().get(normalized) ?? null;
 }
 
 function getSkillAliasLookup() {
