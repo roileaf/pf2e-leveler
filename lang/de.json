@@ -162,6 +162,7 @@
       "PREREQ_UNVERIFIED_HINT": "Diese Voraussetzung konnte nicht automatisch überprüft werden. Du kannst das Talent trotzdem auswählen, sofern nicht eine andere Voraussetzung ausdrücklich nicht erfüllt ist.",
       "PREREQ_UNMET_BLOCKED": "Dieses Talent ist gesperrt, weil eine oder mehrere Voraussetzungen ausdrücklich nicht erfüllt sind.",
       "ARCHETYPE_DEDICATION_LOCK": "Schließe zuerst deinen aktuellen Archetypen ab, indem du zwei weitere Talente dieses Archetyps wählst",
+      "ARCHETYPE_ARTIFACT_REQUIREMENT": "{artifact} (Archetyp-Artefakt)",
       "ARCHETYPE_UNLOCK": "Zugang St. {level}+",
       "ARCHETYPE_UNLOCK_HINT": "Über das Zugangstalent ab Stufe {level} auswählbar.",
       "TRAIT_EXCLUDE": "Kategorie ausschließen",

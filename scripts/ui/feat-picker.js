@@ -12,6 +12,7 @@ import {
   isUniversalAncestryFeat,
   sortFeats,
 } from '../feats/feat-filter.js';
+import { checkArchetypeFeatGate, loadArchetypeFeatGates } from '../feats/archetype-feat-gates.js';
 import { checkPrerequisites } from '../prerequisites/prerequisite-checker.js';
 import { parseAllPrerequisiteNodes } from '../prerequisites/parsers.js';
 import { isMythicEnabled } from '../utils/pf2e-api.js';
@@ -81,6 +82,7 @@ export class FeatPicker extends HandlebarsApplicationMixin(ApplicationV2) {
     this.additionalArchetypeFeatLevels = new Map();
     this.additionalArchetypeFeatTraits = new Map();
     this.additionalArchetypeFeatWaivedPrerequisites = new Map();
+    this.archetypeFeatGates = new Map();
     this.standardizedAncestryFeatUuids = new Set();
     this.accessibleStandardizedAncestryFeatUuids = new Set();
     this.enforcePrerequisites = game.settings.get(MODULE_ID, 'enforcePrerequisites');
@@ -246,6 +248,7 @@ export class FeatPicker extends HandlebarsApplicationMixin(ApplicationV2) {
     this.additionalArchetypeFeatWaivedPrerequisites = offersAdditionalArchetypeFeats
       ? await collectAdditionalArchetypeFeatWaivedPrerequisites(availableFeats, ownedFeatSlugs)
       : new Map();
+    this.archetypeFeatGates = await loadArchetypeFeatGates(availableFeats);
     const categoryFeats = getFeatsForSelection(
       availableFeats,
       this.category,
@@ -434,6 +437,8 @@ export class FeatPicker extends HandlebarsApplicationMixin(ApplicationV2) {
     const enforcePrereqs = this.enforcePrerequisites;
     const ownedSlugs = this.buildState?.feats ?? new Set();
     const takenLevelMap = this._buildTakenLevelMap();
+    const existingDedications = this.buildState?.archetypeDedications ?? new Set();
+    const ownedItems = this.actor?.items?.filter?.((item) => item?.type !== 'feat') ?? [];
 
     for (const feat of feats) {
       const cacheKey = `${this._buildStateSignature}:${this._getFeatUuid(feat) ?? feat.slug ?? feat.name}`;
@@ -455,7 +460,6 @@ export class FeatPicker extends HandlebarsApplicationMixin(ApplicationV2) {
 
       const traits = (feat.system?.traits?.value ?? []).map((trait) => String(trait).toLowerCase());
       const featSlug = feat.slug ?? null;
-      const existingDedications = this.buildState?.archetypeDedications ?? new Set();
       if (
         this.category !== 'custom' &&
         !this._ignoreDedicationLock &&
@@ -463,22 +467,34 @@ export class FeatPicker extends HandlebarsApplicationMixin(ApplicationV2) {
         this.buildState?.canTakeNewArchetypeDedication === false &&
         (!featSlug || !existingDedications.has(featSlug))
       ) {
-        const dedicationLockResult = {
+        this._addPrerequisiteResult(feat, {
           text: game.i18n.localize('PF2E_LEVELER.FEAT_PICKER.ARCHETYPE_DEDICATION_LOCK'),
           met: false,
-        };
-        feat.prereqResults = showPrereqs
-          ? [...feat.prereqResults, dedicationLockResult]
-          : feat.prereqResults;
-        feat.hasFailedPrerequisites = true;
-        feat.prerequisitesFailed = true;
-        feat.selectionBlocked = feat.guidanceSelectionBlocked === true || enforcePrereqs;
+        }, { showPrereqs, enforcePrereqs });
       }
+
+      const archetypeGate = checkArchetypeFeatGate(feat, this.archetypeFeatGates, {
+        dedications: existingDedications,
+        ownedItems,
+      });
+      if (archetypeGate) this._addPrerequisiteResult(feat, archetypeGate, { showPrereqs, enforcePrereqs });
 
       const slug = feat.slug ?? null;
       feat.alreadyTaken = !!slug && ownedSlugs.has(slug) && feat.system.maxTakable === 1;
       feat.takenAtLevel = feat.alreadyTaken && slug ? (takenLevelMap.get(slug) ?? null) : null;
     }
+  }
+
+  _addPrerequisiteResult(feat, result, { showPrereqs, enforcePrereqs }) {
+    if (showPrereqs) {
+      feat.prereqResults = [...feat.prereqResults, result];
+      const leaf = { kind: 'leaf', text: result.text, met: result.met, result };
+      feat.prereqTree = { kind: 'all', children: [feat.prereqTree, leaf].filter(Boolean) };
+    }
+    if (result.met !== false) return;
+    feat.hasFailedPrerequisites = true;
+    feat.prerequisitesFailed = true;
+    feat.selectionBlocked = feat.guidanceSelectionBlocked === true || enforcePrereqs;
   }
 
   _buildTakenLevelMap() {

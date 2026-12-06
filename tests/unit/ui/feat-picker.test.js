@@ -455,6 +455,48 @@ describe('FeatPicker prerequisite enforcement', () => {
     expect(result.selectionBlocked).toBe(true);
   });
 
+  test('blocks an archetype feat with no prerequisite text until its archetype dedication is taken', () => {
+    const feat = createFeat({
+      name: 'Unfettering Strike',
+      prereqText: null,
+      uuid: 'Compendium.pf2e.feats-srd.Item.wEd75qYscD6PsRnE',
+      slug: 'unfettering-strike',
+      level: 6,
+    });
+    const gates = new Map([[feat.uuid, [{
+      archetype: 'Rose Warden',
+      dedications: [{ slug: 'rose-warden-dedication', name: 'Rose Warden Dedication' }],
+      artifacts: [],
+    }]]]);
+
+    const picker = new FeatPicker(createActor(), 'class', 6, createBuildState({ level: 6 }), jest.fn());
+    picker.allFeats = [feat];
+    picker.archetypeFeatGates = gates;
+    const [blocked] = picker._applyFilters();
+
+    expect(blocked.prereqResults).toEqual([{ text: 'Rose Warden Dedication', met: false }]);
+    expect(picker._toTemplateFeat(blocked).prereqGroups).toEqual([
+      expect.objectContaining({ items: [expect.objectContaining({ text: 'Rose Warden Dedication', met: false })] }),
+    ]);
+    expect(blocked.prerequisitesFailed).toBe(true);
+    expect(blocked.selectionBlocked).toBe(true);
+
+    const dedicatedPicker = new FeatPicker(
+      createActor(),
+      'class',
+      6,
+      createBuildState({ level: 6, archetypeDedications: new Set(['rose-warden-dedication']) }),
+      jest.fn(),
+    );
+    dedicatedPicker.allFeats = [feat];
+    dedicatedPicker.archetypeFeatGates = gates;
+    const [allowed] = dedicatedPicker._applyFilters();
+
+    expect(allowed.prereqResults).toEqual([{ text: 'Rose Warden Dedication', met: true }]);
+    expect(allowed.prerequisitesFailed).toBe(false);
+    expect(allowed.selectionBlocked).toBe(false);
+  });
+
   test('does not apply a Bard muse prerequisite to the Thaumaturge branch of a shared class feat', () => {
     const feat = createFeat({
       name: 'Know-It-All',
