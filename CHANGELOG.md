@@ -1,3 +1,11 @@
+## 3.13.1
+
+### Fixed
+
+- **Planned Skill Training no longer reopens PF2e's prompt** - Applying a level with Skill Training now uses the skill picked in the planner instead of asking again without it
+- **Rarity settings in creation feat choices** - Feat pickers opened from a feat choice in the creation wizard (such as General Training) now follow the GM's rarity settings for players
+- **Two more prerequisite lines** - "You have a spellcasting class feature with the divine or primal tradition" is now understood, and lines like "can't be an aberration, undead, or unholy" no longer block the feat
+
 ## 3.13.0
 
 ### Added
