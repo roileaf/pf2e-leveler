@@ -135,6 +135,39 @@ describe('applySkillIncreases', () => {
     ]);
   });
 
+  test('leaves a Skill Training choice to the feat so its ChoiceSet still offers the skill', async () => {
+    mockActor.system = { skills: { medicine: { rank: 0 } } };
+    const skillTraining = {
+      system: {
+        rules: [
+          { key: 'ChoiceSet', flag: 'skill', choices: { config: 'skills' } },
+          { key: 'ActiveEffectLike', mode: 'upgrade', path: 'system.skills.{item|flags.pf2e.rulesSelections.skill}.rank', value: 1 },
+        ],
+      },
+    };
+    global.fromUuid = jest.fn(async (uuid) => (uuid === 'Compendium.pf2e.feats-srd.Item.skill-training' ? skillTraining : null));
+    const plan = {
+      levels: {
+        6: {
+          skillFeats: [{
+            uuid: 'Compendium.pf2e.feats-srd.Item.skill-training',
+            slug: 'skill-training',
+            choices: { skill: 'medicine' },
+            dynamicSkillRules: [{ skill: 'medicine', value: 1, source: 'choice:skill' }],
+          }],
+        },
+      },
+    };
+
+    try {
+      const result = await applySkillIncreases(mockActor, plan, 6);
+      expect(mockActor.update).not.toHaveBeenCalled();
+      expect(result).toEqual([]);
+    } finally {
+      delete global.fromUuid;
+    }
+  });
+
   test('retraining moves a skill increase to the replacement skill', async () => {
     mockActor.system = {
       skills: {

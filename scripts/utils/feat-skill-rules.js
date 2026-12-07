@@ -71,3 +71,14 @@ function normalizeFeatSlug(feat) {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
 }
+
+const SELECTED_SKILL_RANK_PATH = /^system\.skills\.\{item\|flags\.(?:pf2e|system)\.rulesSelections\.([^}]+)\}\.rank$/u;
+
+// True when the item trains whatever skill its ChoiceSet `flag` selects, as Skill Training does.
+export function rulesTrainSelectedSkill(rules, flag) {
+  const normalizedFlag = String(flag ?? '').toLowerCase();
+  return (rules ?? []).some((rule) => {
+    if (rule?.key !== 'ActiveEffectLike' || Number(rule.value) !== 1) return false;
+    return String(rule.path ?? '').match(SELECTED_SKILL_RANK_PATH)?.[1].toLowerCase() === normalizedFlag;
+  });
+}

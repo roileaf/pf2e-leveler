@@ -1,6 +1,6 @@
 import { getAllPlannedFeats } from '../plan/plan-model.js';
 import { evaluateRuleNumericValue } from '../plan/build-state.js';
-import { getFeatLoreRules, getFeatSkillRules } from '../utils/feat-skill-rules.js';
+import { getFeatLoreRules, getFeatSkillRules, rulesTrainSelectedSkill } from '../utils/feat-skill-rules.js';
 import { isActiveSkillSlug, normalizeSkillSlug } from '../utils/skill-slugs.js';
 import { ClassRegistry } from '../classes/registry.js';
 import { getAutomaticLoreProficiencies } from '../classes/progression.js';
@@ -9,7 +9,7 @@ export async function applySkillIncreases(actor, plan, level) {
   const levelData = plan.levels[level];
   const skillIncreases = [...(levelData?.skillIncreases ?? []), ...(levelData?.customSkillIncreases ?? [])];
   const intBonusSkills = levelData?.intBonusSkills ?? [];
-  const featSkillRules = getPlannedFeatSkillRules(plan, level);
+  const featSkillRules = await getPlannedFeatSkillRules(plan, level);
   const featLoreRules = getPlannedFeatLoreRules(plan, level);
   const classDefs = [plan.classSlug, plan.dualClassSlug]
     .filter(Boolean)
@@ -149,8 +149,26 @@ function resolveConditionalLoreRuleValue(rule, actor) {
   return currentRank >= rank ? condition.value : rule?.value ?? 1;
 }
 
-function getPlannedFeatSkillRules(plan, level) {
-  return getAllPlannedFeats(plan, level).flatMap((feat) => getFeatSkillRules(feat));
+async function getPlannedFeatSkillRules(plan, level) {
+  const earlierFeats = getAllPlannedFeats(plan, level - 1);
+  const currentFeats = getAllPlannedFeats(plan, level).slice(earlierFeats.length);
+  const currentRules = await Promise.all(currentFeats.map(getSkillRulesNotAppliedByFeat));
+  return [...earlierFeats.flatMap((feat) => getFeatSkillRules(feat)), ...currentRules.flat()];
+}
+
+// A feat like Skill Training trains its chosen skill itself. Raising the rank first would
+// drop that skill from PF2e's ChoiceSet (which only offers untrained skills) and reopen its prompt.
+async function getSkillRulesNotAppliedByFeat(feat) {
+  const rules = getFeatSkillRules(feat);
+  if (!rules.some(isChoiceRule) || !feat?.uuid || typeof fromUuid !== 'function') return rules;
+
+  const item = await fromUuid(feat.uuid).catch(() => null);
+  const itemRules = item?.system?.rules ?? [];
+  return rules.filter((rule) => !isChoiceRule(rule) || !rulesTrainSelectedSkill(itemRules, rule.source.slice('choice:'.length)));
+}
+
+function isChoiceRule(rule) {
+  return String(rule?.source ?? '').startsWith('choice:');
 }
 
 function getPlannedFeatLoreRules(plan, level) {

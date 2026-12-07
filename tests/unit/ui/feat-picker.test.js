@@ -2044,6 +2044,27 @@ describe('FeatPicker prerequisite enforcement', () => {
     expect(result.hasSelectionLimitationBadge).toBe(true);
   });
 
+  test('drops directly allowed feats whose rarity the player may not use', async () => {
+    const restore = applyPlayerGuidance({});
+    const originalFromUuid = global.fromUuid;
+    global._testSettings['pf2e-leveler'].playerAllowUncommon = true;
+    global._testSettings['pf2e-leveler'].playerAllowRare = false;
+    const makeFeat = (id, rarity) => ({ uuid: `Compendium.test.feats.Item.${id}`, type: 'feat', system: { traits: { rarity } } });
+    const feats = { common: makeFeat('common', 'common'), uncommon: makeFeat('uncommon', 'uncommon'), rare: makeFeat('rare', 'rare') };
+    global.fromUuid = jest.fn(async (uuid) => Object.values(feats).find((feat) => feat.uuid === uuid) ?? null);
+
+    try {
+      const picker = new FeatPicker(createActor(), 'custom', 1, createBuildState(), jest.fn(), {
+        preset: { allowedFeatUuids: Object.values(feats).map((feat) => feat.uuid) },
+      });
+      const loaded = await picker._loadDirectlyAllowedFeats();
+      expect(loaded.map((feat) => feat.system.traits.rarity)).toEqual(['common', 'uncommon']);
+    } finally {
+      global.fromUuid = originalFromUuid;
+      restore();
+    }
+  });
+
   test('disables level filters when the preset locks them', async () => {
     const picker = new FeatPicker(
       createActor(),

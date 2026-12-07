@@ -1,5 +1,6 @@
 import { MODULE_ID, PROFICIENCY_RANK_NAMES } from '../constants.js';
 import { getCachedFeats, loadFeats } from '../feats/feat-cache.js';
+import { isRarityAllowedForCurrentUser } from '../access/player-content.js';
 import { getStandardizedAncestryFeatAccess } from '../feats/standardized-ancestry-feats.js';
 import {
   getFeatsForSelection,
@@ -294,7 +295,8 @@ export class FeatPicker extends HandlebarsApplicationMixin(ApplicationV2) {
       const category = String(
         item.system?.category?.value ?? item.system?.category ?? '',
       ).toLowerCase();
-      return type === 'feat' || type === 'classfeature' || category === 'classfeature';
+      const isFeatLike = type === 'feat' || type === 'classfeature' || category === 'classfeature';
+      return isFeatLike && isRarityAllowedForCurrentUser(item.system?.traits?.rarity ?? 'common');
     });
   }
 

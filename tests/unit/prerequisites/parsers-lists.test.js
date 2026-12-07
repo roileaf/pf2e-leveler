@@ -50,6 +50,16 @@ describe('lists that share a final word (#127)', () => {
     });
   });
 
+  test('reads the tradition list when it starts with "You have a"', () => {
+    expect(parse('You have a spellcasting class feature with the divine or primal tradition')).toEqual({
+      any: ['spellcasting:divine', 'spellcasting:primal'],
+    });
+  });
+
+  test('keeps a "cannot be" list as one unverified line instead of required traits', () => {
+    expect(parse("can't be an aberration, undead, or unholy")).toBe('unknown');
+  });
+
   test('does not split "one or more" on its "or"', () => {
     expect(parse('one or more domain spells')).toBe('unknown');
   });

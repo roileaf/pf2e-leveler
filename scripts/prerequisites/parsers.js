@@ -140,7 +140,7 @@ const SPECIFIC_SPELL_PATTERN =
   /^(?:you\s+(?:can|must\s+be\s+able\s+to)\s+cast|able\s+to\s+cast|ability\s+to\s+cast)\s+the\s+(.+?)\s+spell$/i;
 const SPELLCASTING_TRADITION_PATTERN =
   /^(?:ability to cast\s+)?(arcane|divine|occult|primal)\s+spells?$/i;
-const SPELLCASTING_TRADITION_LIST_PATTERN = /^spellcasting class feature with the\s+(.+?)\s+traditions?$/i;
+const SPELLCASTING_TRADITION_LIST_PATTERN = /^(?:you have\s+)?(?:an?\s+)?spellcasting class feature with the\s+(.+?)\s+traditions?$/i;
 const NAMED_SPELL_IN_PARENTHESES_PATTERN = /^(?:[a-z]+\s+)?spell\s+\(([^()]+)\)$/i;
 const ABILITY_TO_CAST_NAMED_SPELL_PATTERN = /^(?:ability|able) to cast\s+(?:the\s+)?(.+?)(?:\s+spell)?$/i;
 const SUBCLASS_TRADITION_PATTERN =
@@ -177,6 +177,7 @@ const WEAPON_NAME_PROFICIENCY_PATTERN = new RegExp(
   `^(${RANK_NAME_PATTERN})\\s+${RANK_CONNECTOR_PATTERN}\\s+(?:an?\\s+)?(.+)$`,
   'iu',
 );
+const PROHIBITED_IDENTITY_PATTERN = /^(?:you\s+)?(?:can['’]t|cannot|can not|must not|may not)\s+be\b/i;
 const COMPANION_PROHIBITION_PATTERN = /\byou\s+do(?:\s+not|n't)\s+have\b.*\bcompanion\b/i;
 // Pathfinder Remaster removed alignment. Match character-alignment prerequisites broadly
 // ("good alignment", "non-evil alignment", "any non-evil alignment", "lawful or chaotic
@@ -458,6 +459,7 @@ function shouldKeepUnknownPrerequisiteAtomic(text) {
     ACTION_CAPABILITY_PATTERN,
     WEAPON_TYPE_PROFICIENCY_PATTERN,
     COMPANION_PROHIBITION_PATTERN,
+    PROHIBITED_IDENTITY_PATTERN,
     ANY_ALIGNMENT_PATTERN,
     CHARACTER_ALIGNMENT_PATTERN,
     ALIGNED_DEITY_PATTERN,
@@ -1364,6 +1366,7 @@ function looksLikeDescriptiveRequirement(text) {
   if (WEAPON_TYPE_PROFICIENCY_PATTERN.test(normalized)) return true;
   if (looksLikeWeaponNameProficiency(normalized)) return true;
   if (COMPANION_PROHIBITION_PATTERN.test(normalized)) return true;
+  if (PROHIBITED_IDENTITY_PATTERN.test(normalized)) return true;
   if (isLegacyAlignmentText(normalized)) return true;
   if (CURSE_STATE_PATTERN.test(normalized)) return true;
   if (SIGNATURE_TRICK_PATTERN.test(normalized)) return true;

@@ -25,6 +25,7 @@ import { evaluatePredicate } from '../../utils/predicate.js';
 import { getActiveSkillConfigEntry, getActiveSkillSlugs, isActiveSkillSlug, normalizeSkillSlug, SKILL_ALIASES } from '../../utils/skill-slugs.js';
 import { getCreationData } from '../../creation/creation-store.js';
 import { isRepeatableFeat } from '../../utils/feat-limits.js';
+import { rulesTrainSelectedSkill } from '../../utils/feat-skill-rules.js';
 import { canCurrentUserAddCustomFeats } from '../../access/player-content.js';
 
 const MANUAL_SPELL_FEATS = new Set([
@@ -1014,18 +1015,10 @@ async function buildPlannerFeatChoiceSets(planner, feat) {
 // Skill Training authors a plain skill ChoiceSet whose selection feeds a rank-1 skill upgrade.
 function markSkillTrainingChoiceSets(choiceSets, rules) {
   return choiceSets.map((choiceSet) => (
-    choiceSet.grantsSkillTraining !== true && choiceSetTrainsSelectedSkill(choiceSet.flag, rules)
+    choiceSet.grantsSkillTraining !== true && rulesTrainSelectedSkill(rules, choiceSet.flag)
       ? { ...choiceSet, grantsSkillTraining: true }
       : choiceSet
   ));
-}
-
-function choiceSetTrainsSelectedSkill(flag, rules) {
-  const selectionPaths = ['pf2e', 'system'].map((scope) => `system.skills.{item|flags.${scope}.rulesSelections.${flag}}.rank`);
-  return (rules ?? []).some((rule) =>
-    rule?.key === 'ActiveEffectLike'
-    && Number(rule.value) === PROFICIENCY_RANKS.TRAINED
-    && selectionPaths.includes(rule.path));
 }
 
 function filterActorSelectedRepeatableFeatChoiceSets(planner, feat, source, choiceSets) {
