@@ -142,6 +142,33 @@ describe('applySpells', () => {
     ]);
   });
 
+  test('adds the advanced school spell when a wizard takes Advanced School Spell', async () => {
+    const runeUuid = 'Compendium.pf2e.spells-srd.Item.4LSf04FFvDgMyDk6';
+    global.fromUuid = jest.fn(async (uuid) => (uuid === runeUuid
+      ? {
+        uuid,
+        name: 'Rune of Observation',
+        system: { traits: { value: ['focus'], traditions: [] } },
+        toObject: () => ({ name: 'Rune of Observation', type: 'spell', system: { traits: { value: ['focus'], traditions: [] } } }),
+      }
+      : null));
+    actor.items = [
+      { id: 'focus-entry', type: 'spellcastingEntry', name: 'Wizard Focus Spells', system: { prepared: { value: 'focus' } } },
+      { type: 'feat', slug: 'school-of-ars-grammatica', system: { traits: { otherTags: ['wizard-arcane-school'] } } },
+    ];
+    const plan = {
+      classSlug: 'wizard',
+      levels: { 8: { classFeats: [{ uuid: 'feat-ass', name: 'Advanced School Spell', slug: 'advanced-school-spell' }] } },
+    };
+
+    const added = await applySpells(actor, plan, 8);
+
+    expect(added).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Rune of Observation' })]));
+    expect(actor.createEmbeddedDocuments).toHaveBeenCalledWith('Item', [
+      expect.objectContaining({ name: 'Rune of Observation', system: expect.objectContaining({ location: { value: 'focus-entry' } }) }),
+    ]);
+  });
+
   test('adds dragon breath for draconic advanced bloodline even if stored focus UUID resolves to the wrong spell', async () => {
     const originalGame = global.game;
     const plan = {

@@ -18,6 +18,8 @@ import {
   initializeSelectionSet,
   normalizeSpellCategory,
   toggleSelectableChip,
+  createSearchThrottle,
+  getEffectiveSearchText,
 } from './shared/picker-utils.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -238,8 +240,9 @@ export class SpellPicker extends HandlebarsApplicationMixin(ApplicationV2) {
     el.addEventListener('input', (e) => {
       const searchInput = e.target.closest?.('[data-action="searchSpells"]');
       if (searchInput) {
-        this.searchText = e.target.value.toLowerCase();
-        this._scheduleListUpdate(100);
+        this.searchText = e.target.value;
+        this._searchThrottle ??= createSearchThrottle(() => this._updateList());
+        this._searchThrottle();
         return;
       }
 
@@ -684,7 +687,8 @@ export class SpellPicker extends HandlebarsApplicationMixin(ApplicationV2) {
     spells = applyExcludedTraitFilter(spells, this.excludedTraits, (spell) => spell.system?.traits?.value ?? []);
     if (this.remasterOnly) spells = spells.filter((spell) => isRemasterItem(spell));
     if (this.hideGunsTech) spells = spells.filter((spell) => !itemHasExcludedTechTrait(spell));
-    if (this.searchText) spells = spells.filter((s) => (s._levelerSearchName ?? s.name.toLowerCase()).includes(this.searchText));
+    const searchText = getEffectiveSearchText(this.searchText).toLowerCase();
+    if (searchText) spells = spells.filter((s) => (s._levelerSearchName ?? s.name.toLowerCase()).includes(searchText));
     if (this.multiSelect) {
       const preSelectedUuids = new Set(this.selectedSpells.map((s) => s.uuid));
       spells = spells.filter((spell) => !preSelectedUuids.has(spell.uuid));

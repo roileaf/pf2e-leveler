@@ -16,7 +16,7 @@ const NUMBER_WORDS = new Map([
   ['ten', 10],
 ]);
 
-export const FEAT_SPELLCASTING_METADATA_VERSION = 1;
+export const FEAT_SPELLCASTING_METADATA_VERSION = 2;
 
 export function classUsesPhysicalSpellbook(classSlug) {
   const normalized = String(classSlug ?? '').trim().toLowerCase();
@@ -153,6 +153,12 @@ function parseRankSpellGrants(description) {
   return grants;
 }
 
+// "Each time you gain a spell slot of a new rank from the wizard archetype, add two common spells of that rank..."
+function parseSpellsPerNewSlotRank(description) {
+  const match = String(description ?? '').match(/spell slot of a new (?:rank|level)\b[^.]*?\badd (\w+) (?:common )?spells?\b/i);
+  return parseCountToken(match?.[1]) ?? null;
+}
+
 function buildLockedRarities(selectedRarity) {
   if (!selectedRarity) return null;
   const all = ['common', 'uncommon', 'rare', 'unique'];
@@ -206,6 +212,7 @@ export function extractFeatSpellcastingMetadata(feat) {
     selectedRarities: selectedRarity ? [selectedRarity] : null,
     lockedRarities: buildLockedRarities(selectedRarity),
     requiresSpellbook,
+    spellsPerNewSlotRank: parseSpellsPerNewSlotRank(description),
   };
 }
 
@@ -329,7 +336,7 @@ export function collectArchetypeSpellcastingConfigs(feats, level, options = {}) 
       ability: metadata?.ability ?? options.resolveAbility?.(classDef, classSlug) ?? (classDef.keyAbility?.length === 1 ? classDef.keyAbility[0] : null),
       cantripCount: Number(metadata?.cantripCount ?? 2),
       cantripSelectionCount: dedicationLevel === level ? Number(metadata?.cantripSelectionCount ?? metadata?.cantripCount ?? 2) : 0,
-      rankSelectionCounts: buildRankSelectionCounts(metadata, level, dedicationLevel, classRelatedFeats),
+      rankSelectionCounts: buildRankSelectionCounts(metadata, level, dedicationLevel, classRelatedFeats, getSpellsPerNewSlotRank(classRelatedFeats)),
       rankRaritySelections: dedicationLevel === level ? { ...(metadata?.rankRaritySelections ?? {}) } : {},
       rankLockedRarities: dedicationLevel === level ? { ...(metadata?.rankLockedRarities ?? {}) } : {},
       selectedRarities: metadata?.selectedRarities ?? null,
@@ -344,7 +351,12 @@ export function collectArchetypeSpellcastingConfigs(feats, level, options = {}) 
   return configs;
 }
 
-function buildRankSelectionCounts(metadata, level, dedicationLevel, feats) {
+function getSpellsPerNewSlotRank(feats) {
+  const counts = feats.map((feat) => Number(feat.spellcastingMetadata?.spellsPerNewSlotRank)).filter((count) => count > 0);
+  return counts.length > 0 ? Math.max(...counts) : 1;
+}
+
+function buildRankSelectionCounts(metadata, level, dedicationLevel, feats, spellsPerNewSlotRank) {
   const counts = {};
 
   if (dedicationLevel === level) {
@@ -357,7 +369,7 @@ function buildRankSelectionCounts(metadata, level, dedicationLevel, feats) {
   }
 
   for (const rank of getNewDedicationSpellcastingSlotRanks(feats, level)) {
-    counts[rank] = (counts[rank] ?? 0) + 1;
+    counts[rank] = (counts[rank] ?? 0) + spellsPerNewSlotRank;
   }
 
   return counts;

@@ -35,6 +35,8 @@ import {
   getAvailableRarityValues,
   initializeSelectionSet,
   toggleSelectableChip,
+  createSearchThrottle,
+  getEffectiveSearchText,
 } from './shared/picker-utils.js';
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
@@ -377,7 +379,7 @@ export class FeatPicker extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.excludedFeatUuids.size > 0) {
       feats = feats.filter((feat) => !this.excludedFeatUuids.has(this._getFeatUuid(feat)));
     }
-    if (this.searchText) feats = filterBySearch(feats, this.searchText);
+    feats = filterBySearch(feats, getEffectiveSearchText(this.searchText));
     if (this.requiredSkills.size > 0)
       feats = filterBySkill(feats, [...this.requiredSkills], this.skillLogic);
     if (this._showSkillFilter && this.selectedSkills.size > 0)
@@ -520,7 +522,8 @@ export class FeatPicker extends HandlebarsApplicationMixin(ApplicationV2) {
         'input',
         (e) => {
           this.searchText = e.target.value;
-          this._scheduleListUpdate(120);
+          this._searchThrottle ??= createSearchThrottle(() => this._updateFeatList());
+          this._searchThrottle();
         },
         { signal },
       );

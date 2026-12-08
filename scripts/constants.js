@@ -129,7 +129,7 @@ export const EXTRA_HANDS_SOURCES = {
   ],
 };
 
-export const ADVANCED_FOCUS_FEAT_SLUGS = ['advanced-bloodline', 'advanced-mystery', 'advanced-order', 'advanced-revelation', 'advanced-magic-hack'];
+export const ADVANCED_FOCUS_FEAT_SLUGS = ['advanced-bloodline', 'advanced-mystery', 'advanced-order', 'advanced-revelation', 'advanced-magic-hack', 'advanced-school-spell'];
 export const GREATER_FOCUS_FEAT_SLUGS = ['greater-bloodline', 'greater-mystery', 'greater-order', 'greater-revelation', 'greater-magic-hack'];
 
 export const PLAN_STATUS = {

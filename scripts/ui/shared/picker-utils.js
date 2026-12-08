@@ -182,3 +182,25 @@ export function normalizeSpellCategory(spell) {
   if (traits.includes('cantrip')) return 'cantrip';
   return 'spell';
 }
+
+export const SEARCH_MIN_LENGTH = 3;
+export const SEARCH_UPDATE_INTERVAL_MS = 500;
+
+// One or two letters match most of a compendium and rendering all of it stalls the window.
+export function getEffectiveSearchText(value) {
+  const text = String(value ?? '').trim();
+  return text.length >= SEARCH_MIN_LENGTH ? text : '';
+}
+
+// The first keystroke starts the clock and later ones don't push it back, so fast typing
+// refreshes the list at most once per interval with whatever has been typed by then.
+export function createSearchThrottle(update, interval = SEARCH_UPDATE_INTERVAL_MS) {
+  let timer = null;
+  return () => {
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = null;
+      update();
+    }, interval);
+  };
+}

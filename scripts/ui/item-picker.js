@@ -20,6 +20,8 @@ import {
   initializeSelectionSet,
   normalizeItemCategory,
   toggleSelectableChip,
+  createSearchThrottle,
+  getEffectiveSearchText,
 } from './shared/picker-utils.js';
 
 function renderTraitChip({ value, label, excluded }) {
@@ -132,7 +134,6 @@ export class ItemPicker extends HandlebarsApplicationMixin(ApplicationV2) {
     this._categoryValues = [];
     this._armorFilterValues = [];
     this._weaponFilterValues = [];
-    this._updateTimer = null;
     this._domListeners = null;
     this._loading = this.allItems.length === 0;
     if (!this._loading) annotateGuidance(this.allItems);
@@ -292,8 +293,9 @@ export class ItemPicker extends HandlebarsApplicationMixin(ApplicationV2) {
       const max = Number(this.maxLevel);
       items = items.filter((item) => Number(item.system?.level?.value ?? 0) <= max);
     }
-    if (this.searchText) {
-      const query = this.searchText.toLowerCase();
+    const searchText = getEffectiveSearchText(this.searchText);
+    if (searchText) {
+      const query = searchText.toLowerCase();
       items = items.filter((item) => String(item.name ?? '').toLowerCase().includes(query));
     }
     if (this.remasterOnly) items = items.filter((item) => isRemasterItem(item));
@@ -324,7 +326,7 @@ export class ItemPicker extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   _hasActiveFilter() {
-    if (this.searchText) return true;
+    if (getEffectiveSearchText(this.searchText)) return true;
     if (this.maxLevel !== '') return true;
     if (this.selectedTraits.size > 0) return true;
     if (this.excludedTraits.size > 0) return true;
@@ -693,14 +695,6 @@ export class ItemPicker extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
-  _scheduleUpdate() {
-    if (this._updateTimer) clearTimeout(this._updateTimer);
-    this._updateTimer = setTimeout(() => {
-      this._updateTimer = null;
-      this._updateList();
-    }, 150);
-  }
-
   _getRootElement() {
     const root = this.element;
     if (!root) return null;
@@ -729,7 +723,8 @@ export class ItemPicker extends HandlebarsApplicationMixin(ApplicationV2) {
     el.addEventListener('input', (e) => {
       if (e.target.closest?.('[data-action="searchItems"]')) {
         this.searchText = e.target.value;
-        this._scheduleUpdate();
+        this._searchThrottle ??= createSearchThrottle(() => this._updateList());
+        this._searchThrottle();
         return;
       }
       if (e.target.closest?.('[data-action="searchPublications"]')) {

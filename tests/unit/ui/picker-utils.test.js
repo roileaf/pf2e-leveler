@@ -1,6 +1,8 @@
 import {
   applyExcludedTraitFilter,
   buildTraitAutocompleteMarkup,
+  createSearchThrottle,
+  getEffectiveSearchText,
   initializeSelectionSet,
   parseTraitQuery,
   normalizeItemCategory,
@@ -60,5 +62,36 @@ describe('picker utils', () => {
     expect(markup).toContain('data-trait="-skirmisher"');
     expect(markup).toContain('<mark>ski</mark>');
     expect(buildTraitAutocompleteMarkup(['skill'], 'ski')).toContain('data-trait="skill"');
+  });
+});
+
+describe('search typing', () => {
+  afterEach(() => jest.useRealTimers());
+
+  test('ignores search text shorter than three characters', () => {
+    expect(getEffectiveSearchText('e')).toBe('');
+    expect(getEffectiveSearchText(' ex ')).toBe('');
+    expect(getEffectiveSearchText('exp')).toBe('exp');
+  });
+
+  test('updates once, half a second after the first keystroke, however many keys follow', () => {
+    jest.useFakeTimers();
+    const update = jest.fn();
+    const onType = createSearchThrottle(update);
+
+    onType();
+    jest.advanceTimersByTime(300);
+    onType();
+    onType();
+    expect(update).not.toHaveBeenCalled();
+
+    jest.advanceTimersByTime(200);
+    expect(update).toHaveBeenCalledTimes(1);
+
+    onType();
+    jest.advanceTimersByTime(499);
+    expect(update).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(1);
+    expect(update).toHaveBeenCalledTimes(2);
   });
 });
