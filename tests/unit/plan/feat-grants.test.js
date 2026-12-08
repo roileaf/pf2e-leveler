@@ -370,6 +370,28 @@ describe('feat grant requirements', () => {
     ]);
   });
 
+  test('leaves Basic Spellcasting spells per new slot rank to the archetype spellbook section', async () => {
+    global.fromUuid = jest.fn(async () => createFeat({
+      uuid: 'basic-wizard-spellcasting',
+      name: 'Basic Wizard Spellcasting',
+      system: {
+        description: {
+          value: '<p>You gain the Basic Spellcasting Feat benefits. Each time you gain a spell slot of a new rank from the wizard archetype, add two common spells of that rank to your spellbook.</p>',
+        },
+        rules: [],
+        traits: { value: ['archetype'] },
+      },
+    }));
+
+    const requirements = await buildFeatGrantRequirements({
+      plan: {},
+      level: 4,
+      feats: [{ uuid: 'basic-wizard-spellcasting', name: 'Basic Wizard Spellcasting' }],
+    });
+
+    expect(requirements.filter((requirement) => requirement.kind === 'spell')).toEqual([]);
+  });
+
   test('detects cantrip spellbook choices as rank 0 spells', async () => {
     const requirements = await buildFeatGrantRequirements({
       plan: {},

@@ -16,7 +16,7 @@ const NUMBER_WORDS = new Map([
   ['ten', 10],
 ]);
 
-export const FEAT_SPELLCASTING_METADATA_VERSION = 2;
+export const FEAT_SPELLCASTING_METADATA_VERSION = 3;
 
 export function classUsesPhysicalSpellbook(classSlug) {
   const normalized = String(classSlug ?? '').trim().toLowerCase();
@@ -60,23 +60,21 @@ function parseCountToken(token) {
 function resolveMetadataClassSlug(feat, description) {
   const traits = (feat?.system?.traits?.value ?? feat?.traits ?? []).map((trait) => String(trait).toLowerCase());
   const aliases = (feat?.aliases ?? []).map((alias) => String(alias).toLowerCase());
-  const text = `${String(feat?.name ?? '')} ${String(feat?.slug ?? '')} ${description}`.toLowerCase();
+  const text = String(description ?? '').toLowerCase();
 
-  for (const classSlug of getSpellcastingClassSlugs()) {
-    if (traits.includes(classSlug)) return classSlug;
-    if (aliases.includes(`${classSlug}-dedication`)) return classSlug;
-    if (text.includes(`counts as ${classSlug} dedication`)) return classSlug;
-    if (text.includes(`counts as the ${classSlug} dedication`)) return classSlug;
+  const slugs = getSpellcastingClassSlugs();
+  const direct = slugs.find((classSlug) => traits.includes(classSlug) || aliases.includes(`${classSlug}-dedication`)
+    || text.includes(`counts as ${classSlug} dedication`) || text.includes(`counts as the ${classSlug} dedication`));
+  if (direct) return direct;
 
-    const classDef = ClassRegistry.get(classSlug);
-    const className = String(classDef?.name ?? '').toLowerCase();
-    if (!className) continue;
-    if (text.includes(`counts as ${className} dedication`)) return classSlug;
-    if (text.includes(`counts as the ${className} dedication`)) return classSlug;
-    if (text.includes(classSlug)) return classSlug;
-  }
+  return findClassSlugsInName(feat)[0] ?? null;
+}
 
-  return null;
+// Multiclass feats (Wizard Dedication, Basic Wizard Spellcasting) carry no class trait, so the class comes
+// from the name. Whole words only: a witchwarper feat is not a witch feat.
+function findClassSlugsInName(feat) {
+  const name = `${String(feat?.name ?? '')} ${String(feat?.slug ?? '')}`.toLowerCase();
+  return getSpellcastingClassSlugs().filter((classSlug) => new RegExp(`\\b${classSlug}\\b`).test(name));
 }
 
 function parseCantripGrant(description) {
@@ -228,9 +226,7 @@ export function normalizeSpellcastingFeatRecord(feat) {
   if (feat?.__plannedGroup === 'archetypeFeats') traits.add('archetype');
   if (nameAndSlug.includes('dedication')) traits.add('dedication');
   if (metadata?.classSlug) traits.add(metadata.classSlug);
-  for (const classSlug of getSpellcastingClassSlugs()) {
-    if (nameAndSlug.includes(classSlug)) traits.add(classSlug);
-  }
+  for (const classSlug of findClassSlugsInName(feat)) traits.add(classSlug);
 
   return {
     ...feat,

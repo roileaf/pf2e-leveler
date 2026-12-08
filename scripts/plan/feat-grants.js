@@ -375,9 +375,12 @@ function inferCount(text) {
   return COUNT_WORDS[match[1]] ?? Number(match[1]);
 }
 
+// "Each time you gain a spell slot of a new rank, add two common spells" belongs to the archetype
+// spellbook section, which asks for those spells at every new rank.
 function inferSpellGrant(text) {
   const sentences = splitSentences(text).filter((sentence) =>
-    /\b(?:spell|spells|cantrip|cantrips)\b/.test(sentence),
+    /\b(?:spell|spells|cantrip|cantrips)\b/.test(sentence)
+    && !/\bspell slot of a new (?:rank|level)\b/.test(sentence),
   );
   for (const sentence of sentences) {
     const count = inferCount(sentence);
