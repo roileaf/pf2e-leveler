@@ -1,3 +1,14 @@
+## 3.13.3
+
+### Fixed
+
+- **Kineticist impulses match your elements** - Class feat pickers list only impulses of elements you have, and a composite impulse needs all of its elements (#132)
+- **Fork the Path offers only new gates and fitting impulses** - The gate list leaves out gates you already have, and the impulse list stops at the right level (#132)
+- **Planned Gate's Threshold is applied on level-up** - Leveling up with "Apply plan" uses your planned threshold, gate and impulse instead of opening PF2e's prompts. Class features with an apostrophe in their name now pick up their planned choices too (#134)
+- **Assurance offers only skills you're trained in** - The planner's Assurance choice lists your trained skills and is applied without a prompt (#134)
+- **Wizard spellbook picks** - Rituals no longer appear in the spellbook picker, and spells planned at other levels show as already learned (#133)
+- **Fewer feats wrongly blocked by prerequisites** - Lines such as "a familiar", "Guardian or Sentinel Dedication", archetype names, spells named as prerequisites, and story requirements no longer block feats a character qualifies for (#126)
+
 ## 3.13.2
 
 ### Fixed
