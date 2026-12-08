@@ -1,3 +1,11 @@
+## 3.13.2
+
+### Fixed
+
+- **Typing in picker searches no longer freezes the window** - The equipment, feat and spell pickers wait until you have typed at least 3 characters, then refresh the list at most every half second while you type
+- **Advanced School Spell grants your school's advanced spell** - For example, Rune of Observation for the School of Ars Grammatica
+- **Archetype spellbooks get two spells per new rank** - Basic Magus, Wizard and Witch Spellcasting now add two spells each time the archetype gives you a slot of a new rank, as the feats say
+
 ## 3.13.1
 
 ### Fixed
