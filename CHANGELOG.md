@@ -1,3 +1,11 @@
+## 3.13.4
+
+### Fixed
+
+- **Multiclass spellbooks ask for the right number of spells** - Basic Wizard, Magus and Witch Spellcasting now ask for two spells at each new slot rank as the feats say. The 3.13.2 fix didn't take effect because multiclass feats weren't recognized as belonging to their class
+- **No duplicate spell pick on Basic Spellcasting feats** - The feat no longer shows a separate "Granted choices" spell pick on top of the archetype spellbook section
+- **Multiclass dedications ask for their full cantrip count** - For example, Wizard Dedication now asks for the four cantrips it adds to your spellbook
+
 ## 3.13.3
 
 ### Fixed
