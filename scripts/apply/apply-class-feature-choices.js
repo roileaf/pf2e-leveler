@@ -1,5 +1,5 @@
 import { getLevelData } from '../plan/plan-model.js';
-import { slugify } from '../utils/pf2e-api.js';
+import { getChoiceSetFlag } from '../utils/choice-rule-selection.js';
 
 export async function applyClassFeatureChoices(actor, plan, level) {
   const levelData = getLevelData(plan, level);
@@ -11,9 +11,11 @@ export async function applyClassFeatureChoices(actor, plan, level) {
     const item = findActorClassFeature(actor, featureKey, level);
     if (!item) continue;
 
-    const rulesSelections = normalizeClassFeatureRulesSelections(featureChoices);
-    if (Object.keys(rulesSelections).length === 0) continue;
-    const choiceLabels = await resolveClassFeatureChoiceLabels(featureChoices, rulesSelections);
+    const plannedSelections = normalizeClassFeatureRulesSelections(featureChoices);
+    if (Object.keys(plannedSelections).length === 0) continue;
+    const toItemFlag = getItemSelectionFlagMapper(item);
+    const rulesSelections = renameKeys(plannedSelections, toItemFlag);
+    const choiceLabels = renameKeys(await resolveClassFeatureChoiceLabels(featureChoices, plannedSelections), toItemFlag);
 
     updates.push({
       _id: item.id ?? item._id,
@@ -54,6 +56,22 @@ function normalizeClassFeatureRulesSelections(featureChoices) {
   );
 }
 
+// The planner keys a ChoiceSet with no flag by its roll option ("kinetic-gate:first-threshold"), but PF2e
+// stores that pick under the flag it derives from the item slug ("gatesThreshold").
+function getItemSelectionFlagMapper(item) {
+  const flags = new Map();
+  for (const rule of item?.rules ?? []) {
+    if (rule?.key !== 'ChoiceSet' || typeof rule.flag !== 'string') continue;
+    const source = item.system?.rules?.[rule.sourceIndex];
+    flags.set(getChoiceSetFlag(source, rule.sourceIndex), rule.flag);
+  }
+  return (flag) => flags.get(flag) ?? flag;
+}
+
+function renameKeys(object, rename) {
+  return Object.fromEntries(Object.entries(object).map(([key, value]) => [rename(key), value]));
+}
+
 async function resolveClassFeatureChoiceLabels(featureChoices, rulesSelections) {
   const entries = [];
   for (const [flag, value] of Object.entries(rulesSelections ?? {})) {
@@ -80,16 +98,17 @@ function looksLikeUuid(value) {
   return /^(?:Compendium|Actor)\./.test(String(value ?? ''));
 }
 
-function getFeatureMatchKeys(item) {
+// Works for item documents and raw item sources alike.
+export function getFeatureMatchKeys(item) {
+  const sourceId = item?.sourceId ?? item?.flags?.core?.sourceId ?? item?._stats?.compendiumSource;
   return new Set([
     item?.slug,
     item?.system?.slug,
     item?.name,
     item?.uuid,
-    item?.sourceId,
-    item?.flags?.core?.sourceId,
+    sourceId,
     getCompendiumItemId(item?.uuid),
-    getCompendiumItemId(item?.sourceId ?? item?.flags?.core?.sourceId),
+    getCompendiumItemId(sourceId),
   ].map(normalizeFeatureKey).filter(Boolean));
 }
 
@@ -98,8 +117,10 @@ function getCompendiumItemId(uuid) {
   return match?.[1] ?? null;
 }
 
-function normalizeFeatureKey(value) {
-  return slugify(String(value ?? ''));
+// The planner keys features by name with apostrophes turned into dashes ("gate-s-threshold") while PF2e
+// slugs drop them ("gates-threshold"), so keys compare on letters and digits only.
+export function normalizeFeatureKey(value) {
+  return String(value ?? '').toLowerCase().replace(/[^a-z0-9]/gu, '');
 }
 
 function isClassFeatureItem(item) {

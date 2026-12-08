@@ -7245,6 +7245,34 @@ describe('CharacterWizard subclass choice-set parsing', () => {
     expect(expanded.map((choiceSet) => choiceSet.flag)).toEqual(['kinetic-gate:first-threshold']);
   });
 
+  it('leaves gates the character already has out of Fork the Path', async () => {
+    const gate = (element) => ({
+      uuid: `Compendium.pf2e.classfeatures.Item.${element}-gate`,
+      name: `${element[0].toUpperCase()}${element.slice(1)} Gate`,
+      type: 'feat',
+      slug: `${element}-gate`,
+      category: 'classfeature',
+      otherTags: ['kineticist-kinetic-gate'],
+      traits: [],
+      rarity: 'common',
+      level: 1,
+    });
+    const wizard = new CharacterWizard(createMockActor());
+    wizard.rollOptions = new Set(['feature:fire-gate']);
+    wizard._loadCompendium = jest.fn(async (key) => (key === 'pf2e.classfeatures' ? ['air', 'fire', 'water'].map(gate) : []));
+    const rule = {
+      key: 'ChoiceSet',
+      flag: 'elementFork',
+      choices: { filter: ['item:tag:kineticist-kinetic-gate'] },
+    };
+
+    const [fork] = await parseChoiceSets(wizard, [rule], {});
+    const [keptPick] = await parseChoiceSets(wizard, [rule], { elementFork: 'Compendium.pf2e.classfeatures.Item.fire-gate' });
+
+    expect(fork.options.map((option) => option.label)).toEqual(['Air Gate', 'Water Gate']);
+    expect(keptPick.options.map((option) => option.label)).toEqual(['Air Gate', 'Fire Gate', 'Water Gate']);
+  });
+
   describe('plain-word choices that collide with a feat slug', () => {
     const danceFeat = createDoc({ uuid: 'Compendium.pf2e.feats-srd.Item.dance', name: 'Dance!', slug: 'dance' });
     const virtuosicPerformerRule = {

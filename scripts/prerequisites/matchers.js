@@ -123,11 +123,17 @@ export function matchFeat(parsed, buildState) {
   const classQualifiedSlugs = [...classSlugs]
     .filter((classSlug) => parsed.slug?.endsWith(`-${classSlug}`))
     .map((classSlug) => parsed.slug.slice(0, -(classSlug.length + 1)));
+  // "Guardian or Sentinel Dedication": being a guardian counts as the guardian dedication.
+  const dedicationClass = parsed.slug?.endsWith('-dedication') ? parsed.slug.slice(0, -'-dedication'.length) : null;
   const met =
     !!buildState.feats?.has(parsed.slug) ||
     !!buildState.classFeatures?.has(parsed.slug) ||
+    (!!parsed.subclassName && !!buildState.classFeatures?.has(parsed.subclassName)) ||
     classQualifiedSlugs.some((featureSlug) => buildState.classFeatures?.has(featureSlug) || buildState.feats?.has(featureSlug)) ||
     classSlugs.has(slug) ||
+    (!!dedicationClass && classSlugs.has(dedicationClass)) ||
+    // "lay on hands", "courageous anthem": a spell written where a feat would be.
+    !!buildState.spellcasting?.spellNames?.has(parsed.slug) ||
     ancestryTraits.has(slug) ||
     heritageAliases.has(slug);
   if (!met) return { met, text: parsed.text };

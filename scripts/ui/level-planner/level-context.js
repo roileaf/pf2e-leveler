@@ -15,7 +15,7 @@ import { computeBuildState, computeSkillPickerState, getAutomaticInitialSkillTra
 import { isCantripExpansionFeat } from '../../plan/spellbook-feats.js';
 import { isSkillChoiceFeat } from '../../feats/feat-filter.js';
 import { loadCompendium, loadCompendiumCategory, loadDeities, loadTaggedClassFeatures } from '../character-wizard/loaders.js';
-import { extractGrantedTrainedSkills, matchesChoiceSetPredicate, normalizePf2eCompendiumUuid, parseChoiceSets } from '../character-wizard/choice-sets.js';
+import { extractGrantedTrainedSkills, matchesChoiceSetPredicate, matchesSkillRankPredicate, normalizePf2eCompendiumUuid, parseChoiceSets } from '../character-wizard/choice-sets.js';
 import { humanizeSkillLikeLabel, normalizeLoreSkillName, slugifyLoreSkillName } from '../character-wizard/skills-languages.js';
 import { annotateGuidanceBySlug, filterDisallowedForCurrentUser, GUIDANCE_STATUSES, resolveGuidanceStatus } from '../../access/content-guidance.js';
 import { extractFeatSkillRules } from './index.js';
@@ -1708,9 +1708,10 @@ function hydratePlannerChoiceOptions(planner, entry, feat) {
   const isSkillChoiceSet = (entry.choiceType === 'skill')
     || options.every((option) => isActiveSkillSlug(option?.value));
 
-  const hydratedOptions = entry?.grantsSkillTraining === true && isSkillChoiceSet
+  const decoratedOptions = entry?.grantsSkillTraining === true && isSkillChoiceSet
     ? decoratePlannerSkillChoiceOptions(planner, entry, feat, options)
     : options;
+  const hydratedOptions = filterBySkillRankPredicate(planner, entry, decoratedOptions);
 
   if (!selectedValue || hydratedOptions.some((option) => option.selected)) return hydratedOptions;
   if (isActiveSkillSlug(selectedValue)) return hydratedOptions;
@@ -1723,6 +1724,15 @@ function hydratePlannerChoiceOptions(planner, entry, feat) {
       selected: true,
     },
   ];
+}
+
+// PF2e only offers Assurance the skills the character is trained in when the feat is added,
+// which includes this level's planned skill increases.
+function filterBySkillRankPredicate(planner, entry, options) {
+  if (!entry?.skillRankPredicate) return options;
+  const skills = computeBuildState(planner.actor, planner.plan, planner.selectedLevel)?.skills ?? {};
+  return options.filter((option) => option.selected
+    || matchesSkillRankPredicate(entry.skillRankPredicate, normalizeSkillSlug(option?.value), Number(skills[normalizeSkillSlug(option?.value)] ?? 0)));
 }
 
 function decoratePlannerChoiceSetForRender(planner, entry, feat) {
@@ -2061,6 +2071,7 @@ function createPlannerChoiceWizard(planner) {
   const rollOptions = buildPlannerChoiceRollOptions(buildState);
   const wizard = {
     actor: planner.actor,
+    choiceLevel: planner.selectedLevel,
     _compendiumCache: planner._compendiumCache ?? (planner._compendiumCache = {}),
     rollOptions,
     data: {

@@ -1,5 +1,6 @@
 import { getBuildStateAncestryFeatTraits } from '../utils/ancestry-feat-traits.js';
 import { getCachedFeats } from './feat-cache.js';
+import { filterImpulsesByKineticElements } from './kinetic-elements.js';
 
 const UNIVERSAL_ANCESTRY_ACCESS_TRAITS = new Set(['reincarnated']);
 // Skill feats with no skill of their own; the skill is chosen when the feat is taken.
@@ -287,6 +288,7 @@ export function getFeatsForSelection(feats, category, actor, targetLevel, option
       ? { ...(options.buildState ?? {}), ignoreDedicationLock: true }
       : options.buildState;
     result = filterByArchetypeRestrictions(result, actor, buildState);
+    result = filterImpulsesByKineticElements(result, actor, buildState);
   }
 
   return sortFeats(result, options.sortMethod ?? 'LEVEL_DESC');

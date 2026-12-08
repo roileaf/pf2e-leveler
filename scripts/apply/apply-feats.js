@@ -8,6 +8,7 @@ import {
 } from '../system-support/profiles.js';
 import { getInnateSpellGrantUuids, hasEmbeddedSpellChoiceDescription } from '../utils/spell-description.js';
 import { isRepeatableFeat } from '../utils/feat-limits.js';
+import { presetChoiceRuleSelections } from '../utils/choice-rule-selection.js';
 
 const CATEGORY_TO_GROUP = {
   classFeats: 'class',
@@ -259,6 +260,7 @@ function prepareForCreation(item, featEntry, group, level) {
     data.flags ??= {};
     data.flags.pf2e ??= {};
     data.flags.pf2e.rulesSelections = Object.fromEntries(choiceEntries.map(([key, value]) => [key, String(value)]));
+    presetChoiceRuleSelections(data, data.flags.pf2e.rulesSelections);
   }
   preselectGrantedAdoptedAncestry(data, featEntry);
   addSyntheticGrantItemRule(data, featEntry);

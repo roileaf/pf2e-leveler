@@ -100,6 +100,35 @@ describe('LevelPlanner bootstrap from existing actor', () => {
     }));
   });
 
+  it('passes spells planned for the same entry at other levels to the picker', async () => {
+    const actor = createMockActor({
+      class: { slug: 'sorcerer', name: 'Sorcerer' },
+      system: { details: { level: { value: 2 }, xp: { value: 0, max: 1000 } } },
+    });
+    actor.items = [];
+    const planner = new LevelPlanner(actor);
+    planner.plan = createPlan('sorcerer');
+    planner.plan.levels[2].spells = [
+      { uuid: 'air-bubble', name: 'Air Bubble', rank: 1, baseRank: 1, entryType: 'primary' },
+      { uuid: 'other-entry', name: 'Other', rank: 1, baseRank: 1, entryType: 'archetype:wizard' },
+    ];
+    planner.plan.levels[3].spells = [{ uuid: 'current-level', name: 'Current', rank: 2, baseRank: 2, entryType: 'primary' }];
+    planner.selectedLevel = 3;
+    let renderedPicker = null;
+    const renderSpy = jest.spyOn(SpellPicker.prototype, 'render').mockImplementation(function render() {
+      renderedPicker = this;
+      return this;
+    });
+
+    try {
+      await planner._openSpellPicker(2, 'primary');
+    } finally {
+      renderSpy.mockRestore();
+    }
+
+    expect(renderedPicker.plannedSpells.map((spell) => spell.uuid)).toEqual(['air-bubble']);
+  });
+
   it('re-registers default classes when the registry is empty at planner bootstrap', () => {
     ClassRegistry.clear();
 
@@ -4931,6 +4960,59 @@ describe('LevelPlanner bootstrap from existing actor', () => {
       const context = await planner._buildLevelContext(ClassRegistry.get('investigator'), planner._getVariantOptions());
       const choiceSet = context.skillFeat.grantChoiceSets.find((entry) => entry.flag === 'assurance');
       expect(choiceSet.options.map((option) => option.value).sort()).toEqual(['diplomacy', 'occultism']);
+    } finally {
+      global.CONFIG = originalConfig;
+      global.fromUuid = originalFromUuid;
+    }
+  });
+
+  it('offers Assurance only the skills its predicate allows (trained or better)', async () => {
+    const originalConfig = global.CONFIG;
+    const originalFromUuid = global.fromUuid;
+    global.CONFIG = {
+      ...(originalConfig ?? {}),
+      PF2E: {
+        ...(originalConfig?.PF2E ?? {}),
+        skills: { arcana: 'Arcana', athletics: 'Athletics', medicine: 'Medicine', stealth: 'Stealth' },
+      },
+    };
+
+    const actor = createMockActor({ items: [] });
+    actor.class.slug = 'fighter';
+    actor.system.skills.athletics.rank = 1;
+    actor.system.skills.medicine.rank = 2;
+
+    const planner = new LevelPlanner(actor);
+    planner.plan = createPlan('fighter');
+    planner.selectedLevel = 2;
+    planner.plan.levels[2].skillFeats = [{
+      uuid: 'Compendium.pf2e.feats-srd.Item.assurance',
+      name: 'Assurance',
+      slug: 'assurance',
+      choices: {},
+    }];
+
+    global.fromUuid = jest.fn(async (uuid) => (uuid === 'Compendium.pf2e.feats-srd.Item.assurance'
+      ? {
+        uuid,
+        name: 'Assurance',
+        slug: 'assurance',
+        system: {
+          description: { value: '' },
+          rules: [{
+            key: 'ChoiceSet',
+            flag: 'assurance',
+            prompt: 'Select a skill.',
+            choices: { config: 'skills', predicate: [{ gte: ['skill:{choice|value}:rank', 1] }] },
+          }],
+        },
+      }
+      : null));
+
+    try {
+      const context = await planner._buildLevelContext(ClassRegistry.get('fighter'), planner._getVariantOptions());
+      const choiceSet = context.skillFeat.grantChoiceSets.find((entry) => entry.flag === 'assurance');
+      expect(choiceSet.options.map((option) => option.value).sort()).toEqual(['athletics', 'medicine']);
     } finally {
       global.CONFIG = originalConfig;
       global.fromUuid = originalFromUuid;

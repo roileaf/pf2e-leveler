@@ -65,6 +65,11 @@ const SHARED_SUFFIX_SUBCLASS_TYPES = [
   'conscious mind',
   'subconscious mind',
   'hybrid study',
+  'cause',
+  'grim fascination',
+  'fatal method',
+  'practice',
+  'dedication',
 ];
 const SPELL_TRADITIONS = ['arcane', 'divine', 'occult', 'primal'];
 // Subclass types whose "<tradition> <type>" wording means "a <type> of that tradition".
@@ -125,6 +130,7 @@ const NO_PATRON_DEITY_PATTERN = /^(?:can['\u2019]t|cannot|can not|must not|may n
 const DEITY_SANCTIFICATION_PATTERN =
   /^(?:must\s+)?(?:worship|worshipper of|follower of|you follow)\s+(?:a\s+)?deity\s+that\s+lists?\s+"?(holy|unholy)"?(?:\s+in\s+(?:their|its)\s+sanctification)?$/i;
 const CHARACTER_SANCTIFICATION_PATTERN = /^"?(holy|unholy)"?\s+in\s+(?:their|your)\s+sanctification$/i;
+const HOLY_TRAIT_PATTERN = /^(?:you\s+are\s+)?(holy|unholy)(?:\s+trait)?$/i;
 const FORBIDDEN_CHARACTER_SANCTIFICATION_PATTERN = /^you\s+(?:are\s+not|aren['\u2019]t)\s+(holy|unholy)$/i;
 const FOCUS_POOL_PATTERN = /^(?:a |an )?focus pool$/i;
 const FOCUS_SPELLS_PATTERN = /^ability to cast focus spells$/i;
@@ -132,7 +138,7 @@ const INNATE_SPELL_FROM_ANCESTRY_FEAT_PATTERN =
   /^at least one innate spell gained from an?\s+(.+?)\s+ancestry feat$/i;
 const SPECIFIC_SPELL_WITH_SLOT_PATTERN = /^able to cast\s+(.+?)\s+with a spell slot$/i;
 const SPELL_SLOTS_PATTERN = /^(?:ability|able) to cast spells (?:from|using) spell slots$/i;
-const ANY_SPELLCASTING_PATTERN = /^(?:ability|able) to cast spells$/i;
+const ANY_SPELLCASTING_PATTERN = /^(?:you(?:['’]re|\s+are)\s+)?(?:ability|able) to cast spells$/i;
 const SPELL_TRAIT_PATTERN = /^able to cast at least one\s+(.+?)\s+spell$/i;
 const SPECIFIC_CANTRIP_PATTERN =
   /^(?:you\s+(?:can|must\s+be\s+able\s+to)\s+cast|able\s+to\s+cast|ability\s+to\s+cast|have)\s+(?:the\s+)?(.+?)\s+cantrip$/i;
@@ -178,6 +184,40 @@ const WEAPON_NAME_PROFICIENCY_PATTERN = new RegExp(
   'iu',
 );
 const PROHIBITED_IDENTITY_PATTERN = /^(?:you\s+)?(?:can['’]t|cannot|can not|must not|may not)\s+be\b/i;
+// Lines about the character's story, origin or body ("you have been petrified", "Nidalese
+// ethnicity", "claw unarmed attack"). The leveler can't check them, but they are never feats.
+const NARRATIVE_SUBJECT_PATTERN = /^(?:you|your|you['’](?:re|ve))\b/i;
+const NON_FEAT_DESCRIPTION_PATTERN = new RegExp([
+  String.raw`\b(?:ethnicity|affiliation|origin|edict|accomplishment|ritual|swordpact|deity|worships?|alignment|aligned)\b`,
+  String.raw`\bsize$`,
+  String.raw`\bunarmed (?:attack|claw|strike)\b`,
+  String.raw`^(?!.*\b(?:holy|unholy)\b).*\btraits?$`,
+  String.raw`\bcompanion (?:with|that)\b`,
+  String.raw`\b(?:construct|horse) (?:animal )?companion\b`,
+  String.raw`\b(?:create|control) undead\b`,
+  String.raw`\bability to (?:communicate|speak) with\b`,
+  String.raw`\binitial deed\b`,
+  String.raw`\bat least one\b`,
+  String.raw`\bproficiency in\b`,
+  String.raw`\bhellknight test\b`,
+  String.raw`\bmember of\b`,
+  String.raw`\bexposure to\b`,
+  String.raw`\b(?:negative|positive) font\b`,
+  String.raw`\binitial (?:school|domain) spell\b`,
+  String.raw`\bassociated with\b`,
+  String.raw`\bany other\b`,
+  String.raw`^(?:another|two of)\b`,
+  String.raw`^were[a-z]+$`,
+  String.raw`^(?:spellbook|spell repertoire or ability to prepare spells|curriculum spells|initial modification)$`,
+].join('|'), 'i');
+// Parts of these lines parse, but the whole can't be checked: leave the line unchecked.
+const UNCHECKABLE_LINE_PATTERN = /\bgm['’]s discretion\b|\bor higher\b/i;
+const SUBCLASS_TRADITION_LIST_PATTERN =
+  /^(bloodline|mystery|patron|order|conscious mind)\s+(?:that|the)\s+grants?\s+(.+?)\s+spells?$/i;
+const ABILITY_TO_CAST_LIST_PATTERN = new RegExp(`^((?:ability|able) to cast)\\s+(.+\\s${OR_WORD_PATTERN}\\s.+)$`, 'i');
+const SHARED_ANCESTRY_HERITAGE_PATTERN = /^(.+?)\s+([a-z-]+)\s+heritage$/i;
+const ARCHETYPE_PATTERN = /^(.+?)\s+archetype$/i;
+const DEPENDING_ON_BLOODLINE_PATTERN = /,?\s+depending on (?:your\s+)?bloodline$/i;
 const COMPANION_PROHIBITION_PATTERN = /\byou\s+do(?:\s+not|n't)\s+have\b.*\bcompanion\b/i;
 // Pathfinder Remaster removed alignment. Match character-alignment prerequisites broadly
 // ("good alignment", "non-evil alignment", "any non-evil alignment", "lawful or chaotic
@@ -373,12 +413,20 @@ export function parsePrerequisite(text) {
   const languageMatch = tryParseLanguageRequirement(baseText, trimmed);
   if (languageMatch) return languageMatch;
 
+  const archetypeMatch = baseText.match(ARCHETYPE_PATTERN);
+  if (archetypeMatch) return { type: 'feat', slug: `${slugify(archetypeMatch[1])}-dedication`, text: trimmed };
+
   return tryParseFeatRequirement(trimmed);
 }
 
 export function parsePrerequisiteNode(text) {
-  const normalized = String(text ?? '').replace(/\s+/g, ' ').trim();
+  const normalized = String(text ?? '').replace(/\s+/g, ' ').trim().replace(DEPENDING_ON_BLOODLINE_PATTERN, '');
   if (!normalized) return { kind: 'unknown', type: 'unknown', text: normalized };
+
+  if (UNCHECKABLE_LINE_PATTERN.test(normalized)) return { kind: 'leaf', type: 'unknown', text: normalized };
+
+  const traditionListNode = tryParseSpellcastingTraditionListNode(normalized);
+  if (traditionListNode) return traditionListNode;
 
   const atomicUnknown = tryParseAtomicUnknownNode(normalized);
   if (atomicUnknown) return atomicUnknown;
@@ -395,8 +443,14 @@ export function parsePrerequisiteNode(text) {
   const abilityListNode = tryParseAbilityListNode(normalized);
   if (abilityListNode) return abilityListNode;
 
-  const traditionListNode = tryParseSpellcastingTraditionListNode(normalized);
-  if (traditionListNode) return traditionListNode;
+  const subclassTraditionListNode = tryParseSubclassTraditionListNode(normalized);
+  if (subclassTraditionListNode) return subclassTraditionListNode;
+
+  const abilityToCastListNode = tryParseAbilityToCastListNode(normalized);
+  if (abilityToCastListNode) return abilityToCastListNode;
+
+  const heritageListNode = tryParseSharedAncestryHeritageNode(normalized);
+  if (heritageListNode) return heritageListNode;
 
   const rankEitherNode = tryParseRankWithEitherNode(normalized);
   if (rankEitherNode) return rankEitherNode;
@@ -460,6 +514,8 @@ function shouldKeepUnknownPrerequisiteAtomic(text) {
     WEAPON_TYPE_PROFICIENCY_PATTERN,
     COMPANION_PROHIBITION_PATTERN,
     PROHIBITED_IDENTITY_PATTERN,
+    NARRATIVE_SUBJECT_PATTERN,
+    NON_FEAT_DESCRIPTION_PATTERN,
     ANY_ALIGNMENT_PATTERN,
     CHARACTER_ALIGNMENT_PATTERN,
     ALIGNED_DEITY_PATTERN,
@@ -670,7 +726,7 @@ function tryParseSanctificationRequirement(text, fullText = text) {
     };
   }
 
-  const characterMatch = text.match(CHARACTER_SANCTIFICATION_PATTERN);
+  const characterMatch = text.match(CHARACTER_SANCTIFICATION_PATTERN) ?? text.match(HOLY_TRAIT_PATTERN);
   if (characterMatch) {
     return {
       type: 'sanctificationState',
@@ -1367,6 +1423,8 @@ function looksLikeDescriptiveRequirement(text) {
   if (looksLikeWeaponNameProficiency(normalized)) return true;
   if (COMPANION_PROHIBITION_PATTERN.test(normalized)) return true;
   if (PROHIBITED_IDENTITY_PATTERN.test(normalized)) return true;
+  if (NARRATIVE_SUBJECT_PATTERN.test(normalized)) return true;
+  if (NON_FEAT_DESCRIPTION_PATTERN.test(normalized)) return true;
   if (isLegacyAlignmentText(normalized)) return true;
   if (CURSE_STATE_PATTERN.test(normalized)) return true;
   if (SIGNATURE_TRICK_PATTERN.test(normalized)) return true;
@@ -1494,19 +1552,57 @@ function tryParseSharedSuffixSubclassNode(text) {
     const match = normalized.match(new RegExp(`^(.+?)\\s+${subclassType.replace(/ /g, '\\s+')}$`, 'i'));
     if (!match) continue;
 
-    const typeSlug = slugify(subclassType);
     const leaves = splitCommaOrList(match[1]).map((name) => {
       const tradition = name.toLowerCase();
       const leafText = `${name} ${subclassType}`;
+      if (looksLikeDescriptiveRequirement(name)) return { kind: 'leaf', type: 'unknown', text: name };
       if (TRADITION_SUBCLASS_TYPES.has(subclassType) && SPELL_TRADITIONS.includes(tradition)) {
         return { kind: 'leaf', type: 'classIdentity', subclassType, tradition, text: leafText };
       }
-      return { kind: 'leaf', type: 'feat', slug: `${slugify(name)}-${typeSlug}`, text: leafText };
+      // "animal instinct or untamed order": the first name already carries its own type.
+      const ownType = SHARED_SUFFIX_SUBCLASS_TYPES.find((type) => new RegExp(`\\s${type.replace(/ /g, '\\s+')}$`, 'i').test(name));
+      return ownType ? buildSubclassLeaf(name.slice(0, -ownType.length).trim(), ownType, name) : buildSubclassLeaf(name, subclassType, leafText);
     });
     if (leaves.length === 0) return null;
     return leaves.length === 1 ? { ...leaves[0], text: normalized } : { kind: 'any', text: normalized, children: leaves };
   }
   return null;
+}
+
+// Subclass items are usually named without their type ("Enigma" for the enigma muse), so
+// the matcher also accepts the bare name. A dedication is just the feat.
+function buildSubclassLeaf(name, subclassType, text) {
+  const leaf = { kind: 'leaf', type: 'feat', slug: `${slugify(name)}-${slugify(subclassType)}`, text };
+  return subclassType === 'dedication' ? leaf : { ...leaf, subclassName: slugify(name) };
+}
+
+function tryParseSubclassTraditionListNode(text) {
+  const match = text.match(SUBCLASS_TRADITION_LIST_PATTERN);
+  if (!match) return null;
+  const traditions = splitCommaOrList(match[2]).map((value) => value.toLowerCase());
+  if (traditions.length === 0 || traditions.some((tradition) => !SPELL_TRADITIONS.includes(tradition))) return null;
+  const subclassType = match[1].toLowerCase();
+  const leaves = traditions.map((tradition) => ({ kind: 'leaf', type: 'classIdentity', subclassType, tradition, text }));
+  return leaves.length === 1 ? leaves[0] : { kind: 'any', text, children: leaves };
+}
+
+function tryParseAbilityToCastListNode(text) {
+  const match = text.match(ABILITY_TO_CAST_LIST_PATTERN);
+  if (!match) return null;
+  const children = splitCommaOrList(match[2]).map((name) => ({ kind: 'leaf', ...parsePrerequisite(`${match[1]} ${name}`) }));
+  if (children.length < 2 || children.some((child) => child.type !== 'spellcastingState' || !child.spellSlug)) return null;
+  return { kind: 'any', text, children };
+}
+
+// "grimple or haniver gremlin heritage": every one-word name shares the ancestry.
+function tryParseSharedAncestryHeritageNode(text) {
+  const match = text.match(SHARED_ANCESTRY_HERITAGE_PATTERN);
+  if (!match || !new RegExp(`\\b${OR_WORD_PATTERN}\\b`, 'i').test(match[1])) return null;
+  const names = splitCommaOrList(match[1]);
+  if (names.length < 2 || names.some((name) => /\s/.test(name))) return null;
+  const children = names.map((name) => ({ kind: 'leaf', ...parsePrerequisite(`${name} ${match[2]} heritage`) }));
+  if (children.some((child) => child.type !== 'heritage')) return null;
+  return { kind: 'any', text, children };
 }
 
 function tryParseLanguageNode(text) {

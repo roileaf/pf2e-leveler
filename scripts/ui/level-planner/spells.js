@@ -417,6 +417,13 @@ function resolveDedicationTradition(planner, classDef, _classSlug) {
   return resolveVariableSpellTradition(planner, classDef, _classSlug);
 }
 
+export function getSpellsPlannedAtOtherLevels(plan, level, entryType) {
+  return Object.entries(plan?.levels ?? {})
+    .filter(([planLevel]) => Number(planLevel) !== Number(level))
+    .flatMap(([, levelData]) => levelData?.spells ?? [])
+    .filter((spell) => (spell.entryType ?? 'primary') === entryType);
+}
+
 export function shouldExcludeOwnedSpellIdentityForPlanner(classDef) {
   return SPELLBOOK_CLASSES.includes(classDef?.slug) && classDef?.spellcasting?.type !== 'spontaneous';
 }

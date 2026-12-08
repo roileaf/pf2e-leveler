@@ -333,6 +333,66 @@ describe('SpellPicker', () => {
     expect(names.slice(0, 2)).toEqual(['Acid Grip', 'Magic Missile']);
   });
 
+  describe('rituals', () => {
+    beforeEach(() => {
+      game.packs.get = jest.fn((key) => (key === 'pf2e.spells-srd'
+        ? {
+          metadata: { packageName: 'pf2e' },
+          getDocuments: jest.fn(async () => [
+            makeSpell('magic-missile', 'Magic Missile', 1, ['arcane']),
+            makeSpell('sweep-and-soap', 'Sweep and Soap', 1, [], ['ritual']),
+          ]),
+        }
+        : null));
+    });
+
+    const namesFor = async (picker) => (await picker._prepareContext()).spells.map((spell) => spell.name);
+
+    test('are left out of a spellbook pick locked to a tradition', async () => {
+      const picker = new SpellPicker(createMockActor({ items: [] }), 'arcane', -1, jest.fn(), { maxRank: 1 });
+      expect(await namesFor(picker)).toEqual(['Magic Missile']);
+    });
+
+    test('are left out when several traditions are locked by the preset', async () => {
+      const picker = new SpellPicker(createMockActor({ items: [] }), 'any', -1, jest.fn(), {
+        maxRank: 1,
+        preset: { selectedTraditions: ['arcane', 'occult'], lockedTraditions: ['arcane', 'occult'] },
+      });
+      expect(await namesFor(picker)).toEqual(['Magic Missile']);
+    });
+
+    test('stay available in an unrestricted picker or when listed explicitly', async () => {
+      const open = new SpellPicker(createMockActor({ items: [] }), 'any', -1, jest.fn(), { maxRank: 1 });
+      expect(await namesFor(open)).toEqual(expect.arrayContaining(['Magic Missile', 'Sweep and Soap']));
+
+      const listed = new SpellPicker(createMockActor({ items: [] }), 'arcane', -1, jest.fn(), { allowedUuids: ['sweep-and-soap'] });
+      expect(await namesFor(listed)).toEqual(['Sweep and Soap']);
+    });
+  });
+
+  describe('spells planned at another level', () => {
+    const takenFor = async (picker, uuid) => (await picker._prepareContext()).spells.find((spell) => spell.uuid === uuid)?.alreadyTaken;
+
+    test('are marked taken in a spellbook pick', async () => {
+      const picker = new SpellPicker(createMockActor({ items: [] }), 'arcane', -1, jest.fn(), {
+        maxRank: 2,
+        excludeOwnedByIdentity: true,
+        plannedSpells: [{ uuid: 'magic-missile', name: 'Magic Missile', rank: -1, baseRank: 1 }],
+      });
+      expect(await takenFor(picker, 'magic-missile')).toBe(true);
+      expect(await takenFor(picker, 'acid-grip')).toBe(false);
+    });
+
+    test('block only the same rank for a repertoire, so a heightened copy stays open', async () => {
+      const plannedSpells = [{ uuid: 'magic-missile', name: 'Magic Missile', rank: 1, baseRank: 1 }];
+      const sameRank = new SpellPicker(createMockActor({ items: [] }), 'arcane', 1, jest.fn(), { plannedSpells });
+      const higherRank = new SpellPicker(createMockActor({ items: [] }), 'arcane', 2, jest.fn(), { plannedSpells });
+
+      expect(await takenFor(sameRank, 'magic-missile')).toBe(true);
+      expect(await takenFor(higherRank, 'magic-missile')).toBe(false);
+    });
+  });
+
   test('can switch spell picker sorting back to alphabetical', async () => {
     const actor = createMockActor({
       items: [],

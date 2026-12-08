@@ -12,6 +12,7 @@ import { localize } from '../../utils/i18n.js';
 import { evaluatePredicate } from '../../utils/predicate.js';
 import { slugify } from '../../utils/pf2e-api.js';
 import { normalizeSkillSlug } from '../../utils/skill-slugs.js';
+import { getChoiceSetFlag } from '../../utils/choice-rule-selection.js';
 import { getEmbeddedSpellChoiceContexts } from '../../utils/spell-description.js';
 import { buildSkillContext } from './skills-languages.js';
 import { parseCurriculum } from './loaders.js';
@@ -943,10 +944,51 @@ export async function parseChoiceSets(wizard, rules, currentChoices = {}, source
         set.blockedSkills = [...normalizedRule.leveler.blockedSkills];
       }
       if (normalizedRule.leveler?.sourceName) set.sourceName = normalizedRule.leveler.sourceName;
+      const skillRankPredicate = getSkillRankChoicePredicate(normalizedRule);
+      if (skillRankPredicate) set.skillRankPredicate = skillRankPredicate;
       sets.push(set);
     }
   }
   return sets;
+}
+
+// Assurance: {"config": "skills", "predicate": [{"gte": ["skill:{choice|value}:rank", 1]}]}
+function getSkillRankChoicePredicate(rule) {
+  const predicate = rule?.choices?.predicate;
+  if (!predicate || !isSkillChoiceSet(rule)) return null;
+  return safeSerializeChoiceFilters(predicate).includes('{choice|value}') ? predicate : null;
+}
+
+const SKILL_RANK_COMPARISONS = {
+  eq: (rank, value) => rank === value,
+  gt: (rank, value) => rank > value,
+  gte: (rank, value) => rank >= value,
+  lt: (rank, value) => rank < value,
+  lte: (rank, value) => rank <= value,
+};
+
+// Evaluates a skill ChoiceSet predicate for one candidate skill at a given proficiency rank.
+// Terms that aren't about the candidate's rank are left to PF2e and count as met.
+export function matchesSkillRankPredicate(predicate, skill, rank) {
+  if (!predicate) return true;
+  if (Array.isArray(predicate)) return predicate.every((entry) => matchesSkillRankPredicate(entry, skill, rank));
+  if (typeof predicate === 'string') {
+    const match = predicate.replace('{choice|value}', skill).match(/^skill:([^:]+):rank:(\d+)$/u);
+    return !match || match[1] !== skill || rank === Number(match[2]);
+  }
+  if (typeof predicate !== 'object') return true;
+  if (Array.isArray(predicate.or)) return predicate.or.some((entry) => matchesSkillRankPredicate(entry, skill, rank));
+  if (Array.isArray(predicate.and)) return predicate.and.every((entry) => matchesSkillRankPredicate(entry, skill, rank));
+  if ('not' in predicate) return !matchesSkillRankPredicate(predicate.not, skill, rank);
+  if (Array.isArray(predicate.nor)) return predicate.nor.every((entry) => !matchesSkillRankPredicate(entry, skill, rank));
+
+  for (const [operator, compare] of Object.entries(SKILL_RANK_COMPARISONS)) {
+    if (!Array.isArray(predicate[operator])) continue;
+    const [left, right] = predicate[operator];
+    if (String(left).replace('{choice|value}', skill) !== `skill:${skill}:rank`) return true;
+    return compare(rank, Number(right));
+  }
+  return true;
 }
 
 function isInternalFixedSkillRankChoiceSet(rule, allRules) {
@@ -1432,6 +1474,7 @@ async function resolveChoiceSetOptions(wizard, rule, currentChoices = {}, source
       return true;
     })
     .filter((item) => slugsAsValues ? !!(item.slug ?? item.uuid) : !!(item.uuid ?? item.slug))
+    .filter((item) => !isAlreadyOwnedForkGate(item, rule, currentChoices, rollOptions))
     .map((item) => ({
       value: slugsAsValues ? (item.slug ?? item.uuid) : (item.uuid ?? item.slug),
       label: item.name,
@@ -1447,6 +1490,14 @@ async function resolveChoiceSetOptions(wizard, rule, currentChoices = {}, source
       isRanged: !!item.isRanged,
     }))
     .sort((a, b) => a.label.localeCompare(b.label));
+}
+
+// Fork the Path is for a new element and PF2e won't grant a gate twice, but its filter still lists every gate.
+function isAlreadyOwnedForkGate(item, rule, currentChoices, rollOptions) {
+  if (rule?.flag !== 'elementFork' || !item.slug) return false;
+  const selected = currentChoices?.[rule.flag];
+  if (selected && (selected === item.uuid || selected === item.slug)) return false;
+  return !!rollOptions?.[`feature:${item.slug}`];
 }
 
 function withKineticGateImpulseLevelFilter(filter, rule, sourceItem) {
@@ -2072,12 +2123,6 @@ function normalizePropertyChoiceOptions(value) {
   return [];
 }
 
-function getChoiceSetFlag(rule, index = 0) {
-  if (typeof rule?.flag === 'string' && rule.flag.length > 0) return rule.flag;
-  if (typeof rule?.rollOption === 'string' && rule.rollOption.length > 0) return rule.rollOption;
-  return typeof index === 'number' ? `choiceSet${index + 1}` : null;
-}
-
 function extractGrantPreselectedChoices(rule) {
   const rawChoices = rule?.preselectChoices ?? rule?.preselectChoice;
   if (!rawChoices || typeof rawChoices !== 'object') return {};
@@ -2606,11 +2651,21 @@ function resolveChoiceSetFilterPlaceholders(filter, wizard, currentChoices = {})
   );
 }
 
+const GRANTER_LEVEL_OPERANDS = new Set(['parent:granter:level', 'parent:level', 'actor:level']);
+
 function resolveChoiceSetPlaceholderString(value, wizard, currentChoices = {}) {
+  if (GRANTER_LEVEL_OPERANDS.has(String(value).trim().toLowerCase())) return getChoiceSetGranterLevel(wizard);
+
   return String(value).replace(/\{actor\|([^}]+)\}/g, (_match, path) => {
     const resolved = resolveActorChoiceSetPath(wizard, path, currentChoices);
     return resolved == null ? '' : String(normalizeChoiceSetPathValue(resolved));
   });
+}
+
+// The planner gains the item at the level being planned; creation gains it at the actor's level.
+function getChoiceSetGranterLevel(wizard) {
+  const level = Number(wizard?.choiceLevel ?? wizard?.actor?.system?.details?.level?.value);
+  return Number.isFinite(level) && level > 0 ? level : 1;
 }
 
 function resolveActorChoiceSetPath(wizard, path, currentChoices = {}) {
@@ -2801,6 +2856,8 @@ function compareChoiceSetFilterOperands(item, operator, operands) {
   const right = resolveChoiceSetFilterOperand(item, operands[1]);
 
   if (left == null || right == null) return true;
+  // A reference to the actor or granting item that couldn't be resolved can't be compared meaningfully.
+  if (isUnresolvedChoiceSetReference(left) || isUnresolvedChoiceSetReference(right)) return false;
 
   const leftNumber = Number(left);
   const rightNumber = Number(right);
@@ -2818,6 +2875,10 @@ function compareChoiceSetFilterOperands(item, operator, operands) {
     case 'lte': return leftValue <= rightValue;
     default: return true;
   }
+}
+
+function isUnresolvedChoiceSetReference(value) {
+  return typeof value === 'string' && /^(?:parent|actor|item):/i.test(value);
 }
 
 function resolveChoiceSetFilterOperand(item, operand) {

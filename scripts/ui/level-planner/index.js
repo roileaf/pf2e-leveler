@@ -26,7 +26,7 @@ import { doesFeatMatchRequiredSecondLevelClassFeat, getRequiredSecondLevelClassF
 import { buildAttributeContext, buildImportedInitialSkillContext, buildImportedInitialSkillSummary, buildInitialSkillChoiceSetsAndFallbacks, buildIntBonusLanguageContext, buildIntBonusSkillContext, buildIntelligenceBenefitContext, buildSkillContext, getAvailableLanguages, getPlannedLanguagesBeforeLevel, localizeLanguageLabel } from './context.js';
 import { annotateFeat, buildABPContext, buildFeatGrantPreview, buildLoreSkillIncreaseEntry, buildLevelContext, buildSkillRetrainSources, extractFeat, getClassFeaturesForLevel } from './level-context.js';
 import { activateLevelPlannerListeners, syncPlannedFeatChoiceSkillRules, syncSameLevelSkillIncreaseFromFeatRules } from './listeners.js';
-import { buildSpellContext, buildClassSpellSection, buildCustomSpellEntryOptions, buildSpellSlotDisplay, detectNewSpellRank, findFeatLevel, getDedicationSelectionLimitsForPlanner, getActorSpellCounts, getFocusSpellsForLevel, getGrantedSpellsForLevel, getHighestRank, getSubclassSlug, ordinalRank, resolveSpellTradition, shouldExcludeOwnedSpellIdentityForPlanner } from './spells.js';
+import { buildSpellContext, buildClassSpellSection, buildCustomSpellEntryOptions, buildSpellSlotDisplay, detectNewSpellRank, findFeatLevel, getDedicationSelectionLimitsForPlanner, getActorSpellCounts, getFocusSpellsForLevel, getGrantedSpellsForLevel, getHighestRank, getSubclassSlug, ordinalRank, resolveSpellTradition, getSpellsPlannedAtOtherLevels, shouldExcludeOwnedSpellIdentityForPlanner } from './spells.js';
 import { mountPlanComments, collectPlannerCommentAnchors } from '../plan-comments-ui.js';
 import { canCurrentUserAddCustomFeats } from '../../access/player-content.js';
 
@@ -1462,6 +1462,7 @@ export class LevelPlanner extends HandlebarsApplicationMixin(ApplicationV2) {
           excludedUuids,
           excludedSelections,
           excludeOwnedByIdentity: shouldExcludeOwnedSpellIdentityForPlanner(classDef),
+          plannedSpells: getSpellsPlannedAtOtherLevels(this.plan, this.selectedLevel, resolvedEntryType),
           maxRank,
           multiSelect,
           selectedSpells,

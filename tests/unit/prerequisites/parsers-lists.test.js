@@ -17,6 +17,10 @@ function summarize(node) {
       return `classIdentity:${node.subclassType}:${node.tradition}`;
     case 'spellcastingState':
       return `spellcasting:${node.tradition ?? node.spellSlug ?? ''}`;
+    case 'heritage':
+      return `heritage:${node.slug}`;
+    case 'sanctificationState':
+      return `sanctification:${node.characterSanctification ?? ''}`;
     default:
       return node.type;
   }
@@ -144,5 +148,97 @@ describe('wording that is not a feat name (#126)', () => {
     'deity who grants heal divine font',
   ])('does not read "%s" as a required feat', (text) => {
     expect(parse(text)).toBe('unknown');
+  });
+});
+
+describe('lines from the PF2e feat pack that are not feats (#126)', () => {
+  test.each([
+    'you have seen a creature use Rend or have identified a creature that has Rend in combat',
+    'You helped to lay a haunt, ghost, or spirit to rest',
+    'You have a familiar',
+    'you have an animal companion or pet',
+    'You are not sanctified with the holy or unholy trait',
+    'Nidalese ethnicity',
+    'Garundi, Mauxi, or Tian-Yae ethnicity',
+    'Cascade Bearers affiliation',
+    'bakuwa lizardfolk heritage or Tian Xia origin',
+    'Medium or Small size',
+    'claw unarmed attack',
+    'animal companion with a jaws or fangs unarmed attack',
+    'ardande trait, plant trait, or wood trait',
+    'deity with a simple or unarmed attack favored weapon',
+    'worships Pharasma or a psychopomp usher',
+    'alignment permitted by the chosen deity',
+    'expert in at least one saving throw',
+    'expert proficiency in a spear or polearm',
+    'trained in at least one of Arcana, Nature, Occultism, or Religion and expert in at least one other',
+    "trained in Belkzen Lore, Orc Lore, Orc Pantheon Lore, or (at the GM's discretion) a related Lore skill",
+    'passed the Hellknight Test',
+    'completed ritual to become a lich and crafted a soul cage',
+    'second mark member of the Firebrands',
+    'ability to cast 6th-rank or higher spells from spell slots',
+    'necromancer initial school spell or death initial domain spell',
+    'cleric with a negative font, oracle of bones, or necromancer wizard',
+    'Two of the five elemental stances (Ironblood Stance, Mountain Stance, Reflective Ripple Stance, Stoked Flame Stance, and Tangled Forest Stance)',
+    'arctic elf, cavern elf, desert elf, woodland elf, or any other elf heritage based on adapting to an environment',
+    'werewolf',
+    'ability to create or control undead',
+    'construct companion',
+    'initial deed that allows you to Interact to draw a weapon',
+    'Angelkin, Lawbringer, Musetouched, or another lineage feat associated with celestials',
+    'spellbook',
+    'spell repertoire or ability to prepare spells',
+  ])('keeps "%s" as one unchecked line', (text) => {
+    expect(parse(text)).toBe('unknown');
+  });
+
+  test('reads holy and unholy as sanctification', () => {
+    expect(parse('holy')).toBe('sanctification:holy');
+    expect(parse('You are unholy')).toBe('sanctification:unholy');
+    expect(parse('holy or unholy trait')).toEqual({ any: ['sanctification:holy', 'sanctification:unholy'] });
+  });
+
+
+  test('shares the ancestry of a heritage list', () => {
+    expect(parse('grimple or haniver gremlin heritage')).toEqual({ any: ['heritage:grimple-gremlin', 'heritage:haniver-gremlin'] });
+    expect(parse('abyssal or carcharodon merfolk heritage')).toEqual({ any: ['heritage:abyssal-merfolk', 'heritage:carcharodon-merfolk'] });
+  });
+
+  test('shares "Dedication" and reads "X Archetype" as its dedication', () => {
+    expect(parse('Celebrity or Gladiator Dedication')).toEqual({ any: ['feat:celebrity-dedication', 'feat:gladiator-dedication'] });
+    expect(parse('Celebrity Archetype')).toBe('feat:celebrity-dedication');
+  });
+
+  test('does not add a second subclass word to a name that has one', () => {
+    expect(parse('animal instinct or untamed order')).toEqual({ any: ['feat:animal-instinct', 'feat:untamed-order'] });
+  });
+
+  test('reads bloodline tradition lists', () => {
+    expect(parse('bloodline that grants divine or occult spells')).toEqual({
+      any: ['classIdentity:bloodline:divine', 'classIdentity:bloodline:occult'],
+    });
+    expect(parse('bloodline the grants occult spells')).toBe('classIdentity:bloodline:occult');
+  });
+
+  test('drops "depending on bloodline" from a skill list', () => {
+    expect(parse('legendary in Arcana, Nature, Occultism, or Religion depending on bloodline')).toEqual({
+      any: ['skill:arcana@4', 'skill:nature@4', 'skill:occultism@4', 'skill:religion@4'],
+    });
+  });
+
+  test('reads "ability to cast A or B" as either spell', () => {
+    expect(parse('ability to cast humanoid form or illusory disguise')).toEqual({
+      any: ['spellcasting:humanoid-form', 'spellcasting:illusory-disguise'],
+    });
+  });
+
+  test("reads \"you're able to cast spells\" as any spellcasting", () => {
+    expect(parse("you're able to cast spells")).toBe('spellcasting:');
+  });
+
+  test('still reads the tradition list that starts with "You have a"', () => {
+    expect(parse('You have a spellcasting class feature with the divine or primal tradition')).toEqual({
+      any: ['spellcasting:divine', 'spellcasting:primal'],
+    });
   });
 });

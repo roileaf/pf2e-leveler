@@ -1358,6 +1358,34 @@ describe('applyFeats', () => {
     ]);
   });
 
+  test('presets planned choices on the ChoiceSet rule so PF2e does not prompt again', async () => {
+    const uuid = 'Compendium.pf2e.feats-srd.Item.assurance';
+    const source = {
+      name: 'Assurance',
+      flags: { core: { sourceId: uuid } },
+      system: {
+        slug: 'assurance',
+        level: { value: 1 },
+        location: null,
+        rules: [
+          { key: 'ChoiceSet', flag: 'assurance', choices: { config: 'skills' } },
+          { key: 'ChoiceSet', flag: 'other', selection: 'kept' },
+        ],
+      },
+    };
+    global.fromUuid = jest.fn(async (requestedUuid) => (requestedUuid === uuid
+      ? { uuid, name: 'Assurance', flags: source.flags, system: source.system, toObject: () => foundry.utils.deepClone(source) }
+      : null));
+
+    await applyFeats(mockActor, {
+      levels: { 2: { skillFeats: [{ uuid, name: 'Assurance', slug: 'assurance', choices: { assurance: 'athletics', other: 'ignored' } }] } },
+    }, 2);
+
+    const [[, [created]]] = mockActor.createEmbeddedDocuments.mock.calls;
+    expect(created.system.rules[0].selection).toBe('athletics');
+    expect(created.system.rules[1].selection).toBe('kept');
+  });
+
   test('skips manually creating feats already granted by another selected feat in same batch', async () => {
     global.fromUuid = jest.fn(async (uuid) => {
       if (uuid === 'feat-root') {

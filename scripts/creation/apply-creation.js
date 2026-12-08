@@ -22,6 +22,7 @@ import { getAncestryAttributeSlots } from './heritage-attributes.js';
 import { getEquipmentTotalCp, getStartingEquipmentBudgetCp, startingCurrencyFromCp } from './starting-wealth.js';
 import { refillFocusPool } from '../utils/focus-pool.js';
 import { isRepeatableFeat } from '../utils/feat-limits.js';
+import { findChoiceRuleByFlag } from '../utils/choice-rule-selection.js';
 
 export async function applyCreation(actor, data, onProgress = null) {
   if (!isMythicEnabled() && data.mythicCalling) data = { ...data, mythicCalling: null };
@@ -905,21 +906,6 @@ function isApplicableStoredChoice(itemData, flag, value) {
   if (options.length === 0) return true;
 
   return options.some((option) => normalizeSkillChoice(option?.value ?? option?.label) === normalizedValue);
-}
-
-function findChoiceRuleByFlag(itemData, targetFlag) {
-  const rules = itemData?.system?.rules ?? [];
-  for (const [index, rule] of rules.entries()) {
-    if (rule?.key !== 'ChoiceSet') continue;
-    if (getChoiceSetFlag(rule, index) === targetFlag) return rule;
-  }
-  return null;
-}
-
-function getChoiceSetFlag(rule, index = 0) {
-  if (typeof rule?.flag === 'string' && rule.flag.length > 0) return rule.flag;
-  if (typeof rule?.rollOption === 'string' && rule.rollOption.length > 0) return rule.rollOption;
-  return typeof index === 'number' ? `choiceSet${index + 1}` : null;
 }
 
 function isSkillChoiceRule(rule) {

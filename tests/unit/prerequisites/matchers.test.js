@@ -737,3 +737,19 @@ describe('matchAncestryFeatAccess', () => {
     expect(result.met).toBe(false);
   });
 });
+
+describe('matchFeat with things that are not feats (#126)', () => {
+  const state = (overrides = {}) => ({ feats: new Set(), classFeatures: new Set(), classes: [], ...overrides });
+
+  test('accepts a spell the character can cast, such as lay on hands', () => {
+    const parsed = { type: 'feat', slug: 'lay-on-hands', text: 'lay on hands' };
+    expect(matchFeat(parsed, state({ spellcasting: { spellNames: new Set(['lay-on-hands']) } })).met).toBe(true);
+    expect(matchFeat(parsed, state({ spellcasting: { spellNames: new Set() } })).met).toBe(false);
+  });
+
+  test('accepts a subclass by its bare name', () => {
+    const parsed = { type: 'feat', slug: 'enigma-muse', subclassName: 'enigma', text: 'enigma muse' };
+    expect(matchFeat(parsed, state({ classFeatures: new Set(['enigma']) })).met).toBe(true);
+    expect(matchFeat(parsed, state({ classFeatures: new Set(['maestro']) })).met).toBe(false);
+  });
+});

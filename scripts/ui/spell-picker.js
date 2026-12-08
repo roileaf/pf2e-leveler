@@ -64,6 +64,8 @@ export class SpellPicker extends HandlebarsApplicationMixin(ApplicationV2) {
     this.onRemoveSelected = typeof options.onRemoveSelected === 'function' ? options.onRemoveSelected : null;
     this.excludedUuids = new Set(options.excludedUuids ?? []);
     this.excludedSelections = new Set((options.excludedSelections ?? []).map((entry) => `${entry.uuid}:${entry.rank}`));
+    // Spells the plan already adds at other levels count as learned, so they can't be picked twice.
+    this.plannedSpells = options.plannedSpells ?? [];
     this.maxRank = Number.isInteger(options.maxRank) ? options.maxRank : null;
     this.allowedUuids = new Set(options.allowedUuids ?? []);
     this.allSpells = [];
@@ -129,7 +131,7 @@ export class SpellPicker extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   async _prepareContext() {
-    const ownedSpells = getOwnedSpells(this.actor);
+    const ownedSpells = [...getOwnedSpells(this.actor), ...this.plannedSpells.map(toOwnedSpellRecord)];
     const ownedSelections = new Set(
       ownedSpells.map((spell) => `${spell.uuid}:${spell.rank}`),
     );
@@ -580,12 +582,18 @@ export class SpellPicker extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   _matchesTradition(spell) {
+    if (isRitual(spell)) return this._offersRituals() || this.allowedUuids.has(spell.uuid);
     if (this.tradition === 'any') return true;
     const traits = spell.system.traits?.value ?? [];
-    if (traits.includes('ritual') || spell.system?.ritual != null) return true;
     const traditions = spell.system.traits?.traditions ?? spell.system.traditions?.value ?? [];
     if (traditions.includes(this.tradition)) return true;
     return traits.includes(this.tradition);
+  }
+
+  // Rituals have no tradition and aren't cast from slots, so a spellbook, repertoire or slot
+  // pick (always tied to a tradition) must not offer them; they'd use up a pick and land under Rituals.
+  _offersRituals() {
+    return this.tradition === 'any' && this.lockedTraditions.size === 0;
   }
 
   async _updateList() {
@@ -671,8 +679,7 @@ export class SpellPicker extends HandlebarsApplicationMixin(ApplicationV2) {
     );
     if (this.selectedTraditions.size > 0 && !this._allSelected(this.selectedTraditions, this._traditionValues)) {
       spells = spells.filter((spell) => {
-        const traits = spell.system?.traits?.value ?? [];
-        if (traits.includes('ritual') || spell.system?.ritual != null) return true;
+        if (isRitual(spell)) return true;
         const traditions = getSpellTraditions(spell.system ?? {});
         return traditions.some((tradition) => this.selectedTraditions.has(tradition));
       });
@@ -1342,6 +1349,10 @@ export class SpellPicker extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 }
 
+function isRitual(spell) {
+  return normalizeSpellCategory(spell) === 'ritual';
+}
+
 function dedupeSpellsByUuid(spells) {
   const seen = new Set();
   const results = [];
@@ -1366,6 +1377,16 @@ function getOwnedSpells(actor) {
     rank: getSpellRank(spell.system ?? {}),
     keys: getSpellMatchKeys(spell),
   }));
+}
+
+// Planned spellbook picks are stored with rank -1, so fall back to the spell's own rank.
+function toOwnedSpellRecord(plannedSpell) {
+  const rank = Number(plannedSpell?.rank);
+  return {
+    uuid: plannedSpell?.uuid,
+    rank: rank >= 0 ? rank : Number(plannedSpell?.baseRank ?? 0),
+    keys: getSpellMatchKeys(plannedSpell),
+  };
 }
 
 function compareSpellName(a, b) {
