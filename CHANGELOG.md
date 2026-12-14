@@ -1,3 +1,11 @@
+## 3.13.5
+
+### Performance
+
+- **Pickers open faster and use less memory.** Feat, spell and item pickers and the character wizard read compendium indexes instead of loading every document, and load the full item only when you choose it.
+- **No duplicate windows.** The sheet shortcut brings an open level planner or wizard to the front instead of opening a second one.
+- **Clicking through a plan no longer redraws the character sheet** each time, and formula choices load the equipment compendiums once per batch.
+
 ## 3.13.4
 
 ### Fixed
