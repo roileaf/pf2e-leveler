@@ -1,5 +1,7 @@
 import { ANCESTRY_TRAIT_ALIASES, EQUIPMENT_ITEM_TYPES, SUBCLASS_TAGS } from '../../constants.js';
 import { getCompendiumKeysForCategory } from '../../compendiums/catalog.js';
+import { loadPackEntries } from '../../compendiums/pack-entries.js';
+import { WEAPON_INDEX_FIELDS, withPreparedWeaponData } from '../../compendiums/indexed-weapons.js';
 import { filterEntriesByRarityForCurrentUser } from '../../access/player-content.js';
 import { createMixedAncestryHeritage } from '../../heritages/mixed-ancestry.js';
 import { ClassRegistry } from '../../classes/registry.js';
@@ -11,10 +13,36 @@ import {
   isCompendiumUuidInCategory,
 } from '../../system-support/profiles.js';
 
+// Every system path read while mapping a pack entry below (including extractDamageTypes and
+// isRangedWeaponData and the weapon preparation in indexed-weapons.js), so the pack index
+// carries them instead of whole Item documents.
+const COMPENDIUM_ENTRY_FIELDS = [
+  ...WEAPON_INDEX_FIELDS,
+  'system.publication.title',
+  'system.description.value',
+  'system.traditions',
+  'system.level.value',
+  'system.ancestry.slug',
+  'system.usage.value',
+  'system.bulk.value',
+  'system.damage',
+  'system.trainedSkills.value',
+  'system.boosts',
+  'system.font',
+  'system.sanctification',
+  'system.domains',
+  'system.skill',
+  'system.keyAbility',
+];
+
 let compendiumCacheVersion = 0;
+// Mapped pack entries are shared by every wizard and planner until invalidated. Consumers only
+// filter, spread or copy them; keyed by pack so a replaced pack never serves stale entries.
+let sharedPackEntries = new WeakMap();
 
 export function invalidateCharacterWizardCompendiumCaches() {
   compendiumCacheVersion += 1;
+  sharedPackEntries = new WeakMap();
 }
 
 export async function loadCompendium(wizard, key) {
@@ -22,11 +50,26 @@ export async function loadCompendium(wizard, key) {
   if (wizard._compendiumCache[key]) return wizard._compendiumCache[key];
   const pack = game.packs.get(key);
   if (!pack) return [];
+  let pending = sharedPackEntries.get(pack);
+  if (!pending) {
+    const cache = sharedPackEntries;
+    pending = mapCompendiumEntries(pack, key);
+    cache.set(pack, pending);
+    pending.catch(() => {
+      if (cache.get(pack) === pending) cache.delete(pack);
+    });
+  }
+  const items = await pending;
+  wizard._compendiumCache[key] = items;
+  return items;
+}
+
+async function mapCompendiumEntries(pack, key) {
   const sourceLabel = pack.metadata?.label ?? pack.title ?? key;
   const sourcePackage = pack.metadata?.packageName ?? pack.metadata?.package ?? pack.collection ?? key;
   const sourcePackageLabel = resolveCompendiumPackageLabel(sourcePackage);
-  const docs = await pack.getDocuments();
-  const items = docs.map((d) => ({
+  const entries = await loadPackEntries(pack, COMPENDIUM_ENTRY_FIELDS);
+  const items = entries.map(withPreparedWeaponData).map((d) => ({
     uuid: d.uuid,
     name: d.name,
     img: d.img,
@@ -61,7 +104,6 @@ export async function loadCompendium(wizard, key) {
     keyAbility: normalizeKeyAbilityOptions(d.system?.keyAbility ?? null),
   }));
   items.sort((a, b) => a.name.localeCompare(b.name));
-  wizard._compendiumCache[key] = items;
   return items;
 }
 

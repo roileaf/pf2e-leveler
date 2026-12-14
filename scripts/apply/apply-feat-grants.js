@@ -6,6 +6,7 @@ import {
   mergeFeatGrantEntries,
 } from '../plan/feat-grants.js';
 import { getCompendiumKeysForCategory } from '../compendiums/catalog.js';
+import { loadPackEntries } from '../compendiums/pack-entries.js';
 import { ClassRegistry } from '../classes/registry.js';
 import { capitalize, slugify } from '../utils/pf2e-api.js';
 import { warn } from '../utils/logger.js';
@@ -64,9 +65,11 @@ async function applyFormulaSelections(actor, selections) {
     : [];
   const known = new Set(current.map((entry) => entry?.uuid).filter(Boolean));
   const added = [];
+  let formulaItems = null;
+  const getFormulaItems = () => (formulaItems ??= loadFormulaItems());
 
   for (const selection of selections) {
-    const resolved = await resolveFormulaSelection(selection);
+    const resolved = await resolveFormulaSelection(selection, getFormulaItems);
     if (!resolved?.uuid || known.has(resolved.uuid)) continue;
     current.push({ uuid: resolved.uuid });
     known.add(resolved.uuid);
@@ -93,10 +96,10 @@ function getLevelFeatEntries(levelData) {
   ].flatMap((key) => levelData?.[key] ?? []);
 }
 
-async function resolveFormulaSelection(selection) {
+async function resolveFormulaSelection(selection, getFormulaItems) {
   if (!selection) return null;
   if (selection.uuid) return selection;
-  const item = await findFormulaItem(selection);
+  const item = await findFormulaItem(selection, getFormulaItems);
   if (!item) return null;
   return {
     ...selection,
@@ -105,12 +108,12 @@ async function resolveFormulaSelection(selection) {
   };
 }
 
-async function findFormulaItem(selection) {
+async function findFormulaItem(selection, getFormulaItems) {
   const targetSlug = slugify(selection?.slug ?? selection?.name ?? '');
   const targetName = String(selection?.name ?? '').trim().toLowerCase();
   if (!targetSlug && !targetName) return null;
 
-  for (const item of await loadFormulaItems()) {
+  for (const item of await getFormulaItems()) {
     const itemSlug = slugify(item?.slug ?? item?.system?.slug ?? item?.name ?? '');
     const itemName = String(item?.name ?? '').trim().toLowerCase();
     if ((targetSlug && itemSlug === targetSlug) || (targetName && itemName === targetName)) return item;
@@ -123,7 +126,7 @@ async function loadFormulaItems() {
   for (const key of getCompendiumKeysForCategory('equipment')) {
     const pack = game.packs.get(key);
     if (!pack) continue;
-    items.push(...(await pack.getDocuments().catch(() => [])));
+    items.push(...(await loadPackEntries(pack).catch(() => [])));
   }
   items.push(...getWorldItems());
   return items;

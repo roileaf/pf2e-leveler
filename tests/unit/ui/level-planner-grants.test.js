@@ -2373,6 +2373,7 @@ describe('level planner grant previews', () => {
     const actor = createMockActor({ items: [] });
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn(async () => {});
+    actor.update = jest.fn(async () => {});
     actor.unsetFlag = jest.fn(async () => {});
     const planner = new LevelPlanner(actor);
     planner.plan = {
@@ -2417,6 +2418,7 @@ describe('level planner grant previews', () => {
     const actor = createMockActor({ items: [] });
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn(async () => {});
+    actor.update = jest.fn(async () => {});
     actor.unsetFlag = jest.fn(async () => {});
     const planner = new LevelPlanner(actor);
     planner.plan = {
@@ -2454,6 +2456,7 @@ describe('level planner grant previews', () => {
     const actor = createMockActor({ items: [] });
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn(async () => {});
+    actor.update = jest.fn(async () => {});
     actor.unsetFlag = jest.fn(async () => {});
     const planner = new LevelPlanner(actor);
     planner.plan = {
@@ -2481,6 +2484,7 @@ describe('level planner grant previews', () => {
     const actor = createMockActor({ items: [] });
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn(async () => {});
+    actor.update = jest.fn(async () => {});
     actor.unsetFlag = jest.fn(async () => {});
     const planner = new LevelPlanner(actor);
     planner.plan = {
@@ -2520,6 +2524,7 @@ describe('level planner grant previews', () => {
     const actor = createMockActor({ items: [] });
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn(async () => {});
+    actor.update = jest.fn(async () => {});
     actor.unsetFlag = jest.fn(async () => {});
     const planner = new LevelPlanner(actor);
     planner.selectedLevel = 2;
@@ -2576,6 +2581,7 @@ describe('level planner grant previews', () => {
     });
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn(async () => {});
+    actor.update = jest.fn(async () => {});
     actor.unsetFlag = jest.fn(async () => {});
     const planner = new LevelPlanner(actor);
     planner.selectedLevel = 2;

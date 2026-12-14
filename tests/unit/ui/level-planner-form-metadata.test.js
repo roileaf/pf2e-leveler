@@ -22,6 +22,7 @@ function createPlanner() {
   actor.items = [];
   actor.getFlag = jest.fn(() => null);
   actor.setFlag = jest.fn(async () => {});
+  actor.update = jest.fn(async () => {});
   const planner = new LevelPlanner(actor);
   planner.plan = createPlan('bard');
   planner.selectedLevel = 5;

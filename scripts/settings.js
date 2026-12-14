@@ -8,6 +8,7 @@ import { invalidateItemCache } from './ui/item-picker.js';
 import { clearSpellPickerCache } from './ui/spell-picker.js';
 import { invalidateCharacterWizardCompendiumCaches } from './ui/character-wizard/loaders.js';
 import { REVIEW_WORKFLOW_MODES } from './access/review-requests.js';
+import { getOpenApplications } from './ui/shared/window-focus.js';
 
 function invalidateContentPickers() {
   invalidateCache();
@@ -17,7 +18,7 @@ function invalidateContentPickers() {
 }
 
 function refreshOpenLevelerWindows() {
-  const windows = Object.values(ui.windows ?? {});
+  const windows = getOpenApplications();
   const rerenderableIds = new Set([
     'pf2e-leveler-wizard',
     'pf2e-leveler-feat-picker',

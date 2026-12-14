@@ -796,6 +796,7 @@ describe('Level planner skill increase listeners', () => {
     actor.class.slug = 'alchemist';
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn();
+    actor.update = jest.fn(async () => {});
 
     const planner = new LevelPlanner(actor);
     planner.plan = createPlan('alchemist', { freeArchetype: true });
@@ -978,6 +979,7 @@ describe('Level planner skill increase listeners', () => {
     });
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn();
+    actor.update = jest.fn(async () => {});
 
     const planner = new LevelPlanner(actor);
     planner.plan = createPlan('alchemist');
@@ -1002,6 +1004,7 @@ describe('Level planner skill increase listeners', () => {
     });
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn();
+    actor.update = jest.fn(async () => {});
 
     const planner = new LevelPlanner(actor);
     planner.plan = createPlan('alchemist');
@@ -1043,6 +1046,7 @@ describe('Level planner skill increase listeners', () => {
     });
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn();
+    actor.update = jest.fn(async () => {});
 
     const planner = new LevelPlanner(actor);
     planner.plan = createPlan('alchemist');

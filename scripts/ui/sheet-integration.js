@@ -5,7 +5,11 @@ import { localize } from '../utils/i18n.js';
 import { ensureLevelerTemplatesLoaded } from './template-preload.js';
 import { LevelPlanner } from './level-planner/index.js';
 import { CharacterWizard } from './character-wizard/index.js';
-import { renderApplicationInFront, scheduleBringApplicationToFront } from './shared/window-focus.js';
+import {
+  getOpenApplications,
+  renderApplicationInFront,
+  scheduleBringApplicationToFront,
+} from './shared/window-focus.js';
 import { canCommentOnActor, countAwaitingComments } from '../access/plan-comments.js';
 
 const PLANNER_WINDOW_SELECTORS = ['#pf2e-leveler-planner', '.pf2e-leveler.level-planner'];
@@ -279,8 +283,8 @@ async function openPlanner(actor, openerElement = null) {
   if (!canUseLevelerForActor(actor)) return;
 
   const lowerSelectors = getActorSheetSelectors(actor);
-  const existing = Object.values(ui.windows).find(
-    (w) => w instanceof LevelPlanner && w.actor.id === actor.id,
+  const existing = getOpenApplications().find(
+    (w) => w instanceof LevelPlanner && w.actor?.id === actor.id,
   );
   if (existing) {
     existing.setFocusAnchor?.(openerElement);
@@ -326,8 +330,8 @@ async function openWizard(actor, openerElement = null) {
     return;
   }
 
-  const existing = Object.values(ui.windows).find(
-    (w) => w instanceof CharacterWizard && w.actor.id === actor.id,
+  const existing = getOpenApplications().find(
+    (w) => w instanceof CharacterWizard && w.actor?.id === actor.id,
   );
   if (existing) {
     existing.setFocusAnchor?.(openerElement);

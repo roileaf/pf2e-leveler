@@ -1,5 +1,5 @@
 import { MODULE_ID, PROFICIENCY_RANK_NAMES } from '../constants.js';
-import { getCachedFeats, loadFeats } from '../feats/feat-cache.js';
+import { getCachedFeats, loadFeats, resolveFeatDocument } from '../feats/feat-cache.js';
 import { isRarityAllowedForCurrentUser } from '../access/player-content.js';
 import { getStandardizedAncestryFeatAccess } from '../feats/standardized-ancestry-feats.js';
 import {
@@ -939,7 +939,7 @@ export class FeatPicker extends HandlebarsApplicationMixin(ApplicationV2) {
         this._toggleSelectedFeat(this._getFeatUuid(feat));
         this._updateSelectionUI();
       } else {
-        await this.onSelect(feat);
+        await this.onSelect(await resolveFeatDocument(feat));
         this.close();
       }
       return;
@@ -1024,7 +1024,7 @@ export class FeatPicker extends HandlebarsApplicationMixin(ApplicationV2) {
       .filter((feat) => !this._isFeatSelectionBlocked(feat))
       .sort((a, b) => a.name.localeCompare(b.name));
     if (selectedFeats.length === 0) return;
-    await this.onSelect(selectedFeats);
+    await this.onSelect(await Promise.all(selectedFeats.map((feat) => resolveFeatDocument(feat))));
     this.close();
   }
 

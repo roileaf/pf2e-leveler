@@ -8,8 +8,28 @@ import {
   getAllowedCompendiumKeysForCurrentUser,
   isRarityAllowedForCurrentUser,
 } from '../access/player-content.js';
+import { loadPackEntries, resolvePackDocument } from '../compendiums/pack-entries.js';
+
+// Every system field the feat filters, prerequisite checks, content guidance and the picker
+// template read off a cached feat. Rules, choice sets and grants are read from the full document,
+// which the picker resolves once a feat is chosen (resolveFeatDocument).
+export const FEAT_INDEX_FIELDS = [
+  'system.level.value',
+  'system.traits',
+  'system.category',
+  'system.onlyLevel1',
+  'system.maxTakable',
+  'system.prerequisites.value',
+  'system.publication',
+  'system.description.value',
+  'system.description.gm',
+];
+
+// Source annotations a chosen feat keeps once it is resolved to its document.
+const FEAT_ENTRY_ANNOTATIONS = ['sourcePack', 'sourcePackage', 'sourcePackageLabel', 'publicationTitle'];
 
 let cachedFeats = null;
+const indexEntries = new WeakSet();
 const RAW_FEAT_DISCOVERY_STORAGE_KEY = `${MODULE_ID}.raw-feat-pack-discovery`;
 
 export async function loadFeats() {
@@ -169,10 +189,13 @@ async function loadCompendiumFeats(key) {
     return [];
   }
   try {
-    const collection = await compendium.getDocuments();
+    // loadPackEntries falls back to real documents for a pack without an index api.
+    const fromIndex = typeof compendium.getIndex === 'function';
+    const entries = await loadPackEntries(compendium, FEAT_INDEX_FIELDS);
     const sourcePackage = compendium.metadata?.packageName ?? compendium.metadata?.package ?? '';
     const sourcePackageLabel = getSourceOwnerLabel(sourcePackage);
-    const feats = collection
+    const feats = entries
+      .map((entry) => (fromIndex ? prepareFeatIndexEntry(entry) : entry))
       .filter((item) => {
         const category = String(
           item.system.category?.value ?? item.system.category ?? '',
@@ -189,6 +212,7 @@ async function loadCompendiumFeats(key) {
         item.sourcePack = key;
         item.sourcePackage = sourcePackage || key;
         item.sourcePackageLabel = sourcePackageLabel || key;
+        if (fromIndex) indexEntries.add(item);
         return item;
       });
     return feats;
@@ -196,6 +220,56 @@ async function loadCompendiumFeats(key) {
     warn(`Failed to load compendium ${key}: ${err.message}`);
     return [];
   }
+}
+
+// Index data is raw pack source: no schema defaults (most feats have no maxTakable, meaning 1)
+// and none of FeatPF2e#prepareBaseData's trait/category adjustments. Rebuild what the filters
+// read so an entry matches what the prepared document reported. The nested system objects belong
+// to pack.index, so they are copied rather than mutated.
+function prepareFeatIndexEntry(entry) {
+  const source = entry.system ?? {};
+  const traits = {
+    ...source.traits,
+    value: [...(source.traits?.value ?? [])],
+    rarity: source.traits?.rarity ?? 'common',
+    otherTags: [...(source.traits?.otherTags ?? [])],
+  };
+  const system = {
+    ...source,
+    level: { ...source.level, value: source.level?.value ?? 1 },
+    traits,
+    category: source.category ?? 'bonus',
+    onlyLevel1: source.onlyLevel1 ?? false,
+    maxTakable: source.maxTakable === undefined ? 1 : source.maxTakable,
+    prerequisites: { ...source.prerequisites, value: source.prerequisites?.value ?? [] },
+  };
+
+  const value = traits.value;
+  if (system.category === 'general' && !value.includes('general')) value.push('general');
+  if (system.category === 'skill') {
+    if (!value.includes('skill')) value.push('skill');
+    if (!value.includes('general') && !value.includes('archetype')) value.push('general');
+  }
+  if (value.includes('dedication')) {
+    system.category = 'class';
+    if (!value.includes('archetype')) value.push('archetype');
+  }
+  if (value.includes('lineage')) system.onlyLevel1 = true;
+  if (system.onlyLevel1) system.maxTakable = 1;
+
+  return { ...entry, system };
+}
+
+// Cached compendium feats are index entries. Code that stores or applies a chosen feat reads its
+// rules, choice sets and grants, so the picker hands it the full document instead.
+export async function resolveFeatDocument(feat) {
+  if (!indexEntries.has(feat)) return feat;
+  const document = await resolvePackDocument(feat);
+  if (!document || document === feat) return feat;
+  for (const key of FEAT_ENTRY_ANNOTATIONS) {
+    if (feat[key] !== undefined) document[key] = feat[key];
+  }
+  return document;
 }
 
 function loadWorldFeats() {

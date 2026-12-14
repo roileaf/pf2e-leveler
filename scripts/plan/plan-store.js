@@ -5,9 +5,10 @@ export function getPlan(actor) {
   return actor.getFlag(MODULE_ID, PLAN_FLAG) ?? null;
 }
 
+// The actor sheet shows nothing from the plan, so a plan edit must not re-render it on every client.
 export async function savePlan(actor, plan) {
   syncPlanArchetypeDedicationProgress(actor, plan);
-  await actor.setFlag(MODULE_ID, PLAN_FLAG, plan);
+  await actor.update({ [`flags.${MODULE_ID}.${PLAN_FLAG}`]: plan }, { render: false });
 }
 
 export async function clearPlan(actor) {

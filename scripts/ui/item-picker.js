@@ -1,5 +1,7 @@
 import { EQUIPMENT_ITEM_TYPES, MODULE_ID } from '../constants.js';
 import { getCompendiumKeysForCategory } from '../compendiums/catalog.js';
+import { loadPackEntries } from '../compendiums/pack-entries.js';
+import { WEAPON_INDEX_FIELDS, withPreparedWeaponData } from '../compendiums/indexed-weapons.js';
 import { isRarityAllowedForCurrentUser } from '../access/player-content.js';
 import { annotateGuidance, filterDisallowedForCurrentUser, matchesGuidanceTagFilter, getGuidanceTagLabels, GUIDANCE_TAG_VALUES } from '../access/content-guidance.js';
 import { filterPublicationsForCurrentUser, isRemasterItem, itemHasExcludedTechTrait, buildPublicationGroupChips, getPublicationGroupMembers } from '../access/source-classification.js';
@@ -1170,6 +1172,17 @@ function getItemLevel(item) {
 
 let _itemCache = null;
 
+// Everything the picker, its template and its onSelect callers read off a compendium item:
+// listing/filters (traits incl. rarity, level, price, category, group, publication incl.
+// remaster) and the stored selection (uuid, name, img, type, price, level, traits). Weapon
+// fields cover the traits PF2e derives when preparing a weapon (see indexed-weapons.js).
+const ITEM_ENTRY_FIELDS = [
+  ...WEAPON_INDEX_FIELDS,
+  'system.level.value',
+  'system.price',
+  'system.publication',
+];
+
 export async function loadItems() {
   if (_itemCache) return _itemCache;
   const keys = getCompendiumKeysForCategory('equipment');
@@ -1177,16 +1190,16 @@ export async function loadItems() {
   for (const key of keys) {
     const pack = game.packs.get(key);
     if (!pack) continue;
-    const docs = await pack.getDocuments().catch(() => []);
+    const entries = await loadPackEntries(pack, ITEM_ENTRY_FIELDS).catch(() => []);
     const sourcePackage = pack.metadata?.packageName ?? pack.metadata?.package ?? '';
     const sourcePackageLabel = game.modules?.get?.(sourcePackage)?.title ?? sourcePackage ?? key;
     // Module packs often mix spells, effects and feats in with their gear.
-    items.push(...docs.filter(isEquipmentItem).map((doc) => {
-      doc.sourcePack = key;
-      doc.sourcePackage = sourcePackage || key;
-      doc.sourcePackageLabel = sourcePackageLabel || key;
-      doc.publicationTitle = doc.publicationTitle ?? doc.system?.publication?.title ?? null;
-      return doc;
+    items.push(...entries.filter(isEquipmentItem).map(withPreparedWeaponData).map((entry) => {
+      entry.sourcePack = key;
+      entry.sourcePackage = sourcePackage || key;
+      entry.sourcePackageLabel = sourcePackageLabel || key;
+      entry.publicationTitle = entry.publicationTitle ?? entry.system?.publication?.title ?? null;
+      return entry;
     }));
   }
   const worldSourcePackage = 'world';

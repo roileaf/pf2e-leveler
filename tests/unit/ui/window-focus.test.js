@@ -414,6 +414,7 @@ describe('window focus helpers', () => {
     const actor = createMockActor();
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn(() => Promise.resolve());
+    actor.update = jest.fn(async () => {});
     const wizard = new CharacterWizard(actor);
     wizard.element = document.createElement('section');
     wizard.element.className = 'application';
@@ -449,6 +450,7 @@ describe('window focus helpers', () => {
     const actor = createMockActor();
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn(() => Promise.resolve());
+    actor.update = jest.fn(async () => {});
     const wizard = new CharacterWizard(actor);
     Object.defineProperty(wizard, 'element', { configurable: true, value: undefined });
     wizard.bringToFront = jest.fn();
@@ -471,6 +473,7 @@ describe('window focus helpers', () => {
     const actor = createMockActor();
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn(() => Promise.resolve());
+    actor.update = jest.fn(async () => {});
     const planner = new LevelPlanner(actor);
     planner.element = document.createElement('section');
     planner.element.className = 'application';
@@ -502,6 +505,7 @@ describe('window focus helpers', () => {
     const actor = createMockActor();
     actor.getFlag = jest.fn(() => null);
     actor.setFlag = jest.fn(() => Promise.resolve());
+    actor.update = jest.fn(async () => {});
     const planner = new LevelPlanner(actor);
     Object.defineProperty(planner, 'element', { configurable: true, value: undefined });
     planner.bringToFront = jest.fn();
@@ -536,6 +540,7 @@ describe('window focus helpers', () => {
       const actor = createMockActor();
       actor.getFlag = jest.fn(() => null);
       actor.setFlag = jest.fn(() => Promise.resolve());
+      actor.update = jest.fn(async () => {});
       const wizard = new CharacterWizard(actor);
       wizard.element = document.createElement('section');
       wizard.element.className = 'application';

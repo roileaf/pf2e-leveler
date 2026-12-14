@@ -8,6 +8,7 @@ describe('Plan Store', () => {
       name: 'Test Character',
       getFlag: jest.fn(),
       setFlag: jest.fn(() => Promise.resolve()),
+      update: jest.fn(() => Promise.resolve()),
       unsetFlag: jest.fn(() => Promise.resolve()),
     };
   });
@@ -23,7 +24,7 @@ describe('Plan Store', () => {
     expect(getPlan(mockActor)).toBe(plan);
   });
 
-  test('savePlan calls setFlag with correct args', async () => {
+  test('savePlan writes the plan flag without re-rendering the sheet', async () => {
     const plan = { version: 1, classSlug: 'alchemist', levels: {} };
     await savePlan(mockActor, plan);
     expect(plan.archetypeDedicationProgress).toEqual({
@@ -32,7 +33,7 @@ describe('Plan Store', () => {
       canTakeNewDedication: true,
       dedications: [],
     });
-    expect(mockActor.setFlag).toHaveBeenCalledWith('pf2e-leveler', 'plan', plan);
+    expect(mockActor.update).toHaveBeenCalledWith({ 'flags.pf2e-leveler.plan': plan }, { render: false });
   });
 
   test('clearPlan calls unsetFlag', async () => {

@@ -1,5 +1,6 @@
 import { MODULE_ID } from '../constants.js';
 import { getCompendiumKeysForCategory } from '../compendiums/catalog.js';
+import { loadPackEntries } from '../compendiums/pack-entries.js';
 import { isRarityAllowedForCurrentUser, getAllowedRaritiesForCurrentUser } from '../access/player-content.js';
 import { annotateGuidance, filterDisallowedForCurrentUser, matchesGuidanceTagFilter, getGuidanceTagLabels, GUIDANCE_TAG_VALUES } from '../access/content-guidance.js';
 import { filterPublicationsForCurrentUser, isRemasterItem, itemHasExcludedTechTrait, buildPublicationGroupChips, getPublicationGroupMembers } from '../access/source-classification.js';
@@ -1433,6 +1434,69 @@ function getTraditionLabel(tradition) {
   return game.i18n?.has?.(key) ? game.i18n.localize(key) : tradition.charAt(0).toUpperCase() + tradition.slice(1);
 }
 
+// Every field the picker, its template, the advanced filters and the onSelect callers read off a
+// compendium spell. Index entries carry source data, so rank, slug and category come from these
+// fields rather than the document getters.
+const SPELL_INDEX_FIELDS = [
+  'system.level.value',
+  'system.location.heightenedLevel',
+  'system.traits',
+  'system.ritual',
+  'system.publication.title',
+  'system.publication.remaster',
+  'system.time.value',
+  'system.defense',
+  'system.area',
+  'system.range.value',
+  'system.target.value',
+  'system.duration',
+];
+
+const ACTION_GLYPH_TIMES = new Set(['0', 'free', '1', '2', '3', '1 or 2', '1 to 3', '2 or 3', '2 rounds', 'reaction']);
+
+// Mirrors what PF2e's ItemPF2e/SpellPF2e prepareBaseData changes in the fields above, so an index
+// entry filters and renders like the prepared document did (e.g. 10-minute spells gain the
+// exploration trait). The system object is cloned: pack.index is shared with the compendium browser.
+function toPreparedSpellEntry(entry) {
+  const system = foundry.utils.deepClone(entry.system ?? {});
+  const traits = system.traits ?? {};
+  system.traits = traits;
+  const validTraits = globalThis.CONFIG?.PF2E?.spellTraits;
+  traits.value = [...new Set((traits.value ?? []).filter((trait) => !validTraits || trait in validTraits))];
+  system.slug ||= null;
+  system.level = { ...system.level, value: Math.min(Math.max(Number(system.level?.value), 1), 10) || 1 };
+  if (system.area?.value) {
+    system.area.value = Math.max(5, Math.ceil(system.area.value / 5) * 5 || 5);
+    system.area.type ||= 'burst';
+  } else {
+    system.area = null;
+  }
+
+  const ritual = !!system.ritual;
+  if (ritual) {
+    system.defense = null;
+    traits.value = traits.value.filter((trait) => !['attack', 'cantrip', 'focus'].includes(trait));
+    traits.traditions = [];
+  }
+  if (traits.value.includes('attack')) {
+    system.defense = {
+      ...(system.defense ?? {}),
+      passive: { statistic: system.defense?.passive?.statistic ?? 'ac' },
+      save: system.defense?.save ?? null,
+    };
+  }
+
+  const time = String(system.time?.value ?? '').trim();
+  system.time = { ...system.time, value: time };
+  if (!['', '2 to 2 rounds'].includes(time) && !ritual && !ACTION_GLYPH_TIMES.has(time.toLowerCase())) {
+    traits.value.push('exploration');
+    traits.value.sort();
+  }
+
+  // PF2e's sourceId getter returns the uuid for an unowned compendium item.
+  return { ...entry, system, sourceId: entry.uuid ?? entry.sourceId };
+}
+
 export async function loadSpells() {
   const keys = getCompendiumKeysForCategory('spells');
   const worldSignature = getAllWorldItems()
@@ -1448,11 +1512,13 @@ export async function loadSpells() {
   for (const key of keys) {
     const compendium = game.packs.get(key);
     if (!compendium) continue;
-    const docs = await compendium.getDocuments().catch(() => []);
+    const fromIndex = typeof compendium.getIndex === 'function';
+    const docs = await loadPackEntries(compendium, SPELL_INDEX_FIELDS).catch(() => []);
     const sourcePackage = compendium.metadata?.packageName ?? compendium.metadata?.package ?? '';
     const sourcePackageLabel = getSourceOwnerLabel(sourcePackage);
     allDocs.push(...docs
       .filter((doc) => doc.type === 'spell')
+      .map((spell) => (fromIndex ? toPreparedSpellEntry(spell) : spell))
       .filter((spell) => isRarityAllowedForCurrentUser(spell.system?.traits?.rarity ?? 'common'))
       .map((spell) => {
         spell.sourcePack = key;
