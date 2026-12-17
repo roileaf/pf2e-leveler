@@ -1,3 +1,10 @@
+## 3.13.6
+
+### Fixed
+
+- **Champion feats that need a cause's reaction** - Blessed Counterstrike and Instrument of Zeal accept grandeur, justice, liberation and redemption champions, and Gruesome Strike and Instrument of Slaughter accept desecration, iniquity and obedience champions (#135)
+- **Prerequisites that name a feat with its kind** - Lines such as "Pickpocket skill feat" or "Retributive Strike reaction" now match the feat
+
 ## 3.13.5
 
 ### Performance
