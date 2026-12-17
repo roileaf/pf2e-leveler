@@ -35,6 +35,40 @@ describe('checkPrerequisites', () => {
     },
   };
 
+  describe('champion reactions named by cause', () => {
+    const allyResistance = "champion's reaction that grants an ally resistance to an enemy's damage (including the grandeur, justice, liberation, and redemption causes)";
+    const extraDamage = "champion's reaction that grants extra damage with your Strikes (including the desecration, iniquity, and obedience causes)";
+    const featWith = (...lines) => ({ system: { prerequisites: { value: lines.map((value) => ({ value })) } } });
+    const champion = (cause, feats = []) => ({
+      ...buildState,
+      class: { slug: 'champion', hp: 10, subclassType: 'cause' },
+      classFeatures: new Set(['champions-reaction', cause]),
+      feats: new Set(feats),
+    });
+
+    test('Blessed Counterstrike accepts any cause whose reaction protects an ally', () => {
+      expect(checkPrerequisites(featWith(allyResistance), champion('liberation')).met).toBe(true);
+      expect(checkPrerequisites(featWith(allyResistance), champion('obedience')).met).toBe(false);
+    });
+
+    test('Gruesome Strike accepts any cause whose reaction adds damage', () => {
+      expect(checkPrerequisites(featWith(extraDamage), champion('obedience')).met).toBe(true);
+      expect(checkPrerequisites(featWith(extraDamage), champion('justice')).met).toBe(false);
+    });
+
+    test('Instrument of Zeal accepts Blessed Counterstrike or a listed cause', () => {
+      const zeal = featWith(`Blessed Counterstrike feat or Retributive Strike reaction, ${allyResistance}`);
+      expect(checkPrerequisites(zeal, champion('obedience', ['blessed-counterstrike'])).met).toBe(true);
+      expect(checkPrerequisites(zeal, champion('grandeur')).met).toBe(true);
+      expect(checkPrerequisites(zeal, champion('iniquity')).met).toBe(false);
+    });
+  });
+
+  test('reads "Pickpocket skill feat" as the Pickpocket feat', () => {
+    const feat = { system: { prerequisites: { value: [{ value: 'Pickpocket skill feat' }] } } };
+    expect(checkPrerequisites(feat, { ...buildState, feats: new Set(['pickpocket']) }).met).toBe(true);
+  });
+
   test('accepts skill ranks worded "master at" like Doublespeak', () => {
     const feat = { system: { prerequisites: { value: [{ value: 'master at Deception' }] } } };
     expect(checkPrerequisites(feat, { ...buildState, skills: { deception: 3 } }).met).toBe(true);

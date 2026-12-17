@@ -218,6 +218,19 @@ const ABILITY_TO_CAST_LIST_PATTERN = new RegExp(`^((?:ability|able) to cast)\\s+
 const SHARED_ANCESTRY_HERITAGE_PATTERN = /^(.+?)\s+([a-z-]+)\s+heritage$/i;
 const ARCHETYPE_PATTERN = /^(.+?)\s+archetype$/i;
 const DEPENDING_ON_BLOODLINE_PATTERN = /,?\s+depending on (?:your\s+)?bloodline$/i;
+// "champion's reaction that grants an ally resistance ... (including the grandeur, justice, liberation, and
+// redemption causes)": the causes listed are the ones whose reaction qualifies.
+const CHAMPION_REACTION_CAUSES_PATTERN = /champion['’]s reaction that [^()]*\(including the ([^()]+?),? and (\w+) causes\)/i;
+
+// "Blessed Counterstrike feat", "Pickpocket skill feat", "Retributive Strike reaction": a named feat
+// followed by what kind it is. Lowercase names are left alone, since "champion's reaction" is itself a
+// class feature.
+const NAMED_FEAT_KIND_PATTERN = /^(\p{Lu}.*?)\s+(?:(?:skill|general|class|ancestry|archetype)\s+)?(?:feat|reaction|action)$/u;
+
+function rewriteChampionReactionCauses(text) {
+  return text.replace(CHAMPION_REACTION_CAUSES_PATTERN, (_match, causes, lastCause) =>
+    [...causes.split(/\s*,\s*/u), lastCause].map((cause) => `${cause} cause`).join(' or '));
+}
 const COMPANION_PROHIBITION_PATTERN = /\byou\s+do(?:\s+not|n't)\s+have\b.*\bcompanion\b/i;
 // Pathfinder Remaster removed alignment. Match character-alignment prerequisites broadly
 // ("good alignment", "non-evil alignment", "any non-evil alignment", "lawful or chaotic
@@ -420,7 +433,9 @@ export function parsePrerequisite(text) {
 }
 
 export function parsePrerequisiteNode(text) {
-  const normalized = String(text ?? '').replace(/\s+/g, ' ').trim().replace(DEPENDING_ON_BLOODLINE_PATTERN, '');
+  const normalized = rewriteChampionReactionCauses(
+    String(text ?? '').replace(/\s+/g, ' ').trim().replace(DEPENDING_ON_BLOODLINE_PATTERN, ''),
+  );
   if (!normalized) return { kind: 'unknown', type: 'unknown', text: normalized };
 
   if (UNCHECKABLE_LINE_PATTERN.test(normalized)) return { kind: 'leaf', type: 'unknown', text: normalized };
@@ -1189,7 +1204,7 @@ function tryParseFeatRequirement(text) {
     }
   }
 
-  const slug = slugify(text);
+  const slug = slugify(String(text ?? '').trim().replace(NAMED_FEAT_KIND_PATTERN, '$1'));
   if (!slug) return { type: 'unknown', text };
 
   return { type: 'feat', slug, text };
@@ -1556,6 +1571,7 @@ function tryParseSharedSuffixSubclassNode(text) {
       const tradition = name.toLowerCase();
       const leafText = `${name} ${subclassType}`;
       if (looksLikeDescriptiveRequirement(name)) return { kind: 'leaf', type: 'unknown', text: name };
+      if (NAMED_FEAT_KIND_PATTERN.test(name)) return { kind: 'leaf', ...tryParseFeatRequirement(name) };
       if (TRADITION_SUBCLASS_TYPES.has(subclassType) && SPELL_TRADITIONS.includes(tradition)) {
         return { kind: 'leaf', type: 'classIdentity', subclassType, tradition, text: leafText };
       }
