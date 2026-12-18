@@ -1,3 +1,9 @@
+## 3.13.7
+
+### Fixed
+
+- **Archetype additional feats on more archetypes** - Hellbreaker's additional feats (such as Combat Assessment at 4th) can now be picked as archetype feats, as can those of Bullet Dancer, Soul Warden, Ghoul, Lich, Zombie and Thlipit Contestant
+
 ## 3.13.6
 
 ### Fixed
