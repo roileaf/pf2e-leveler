@@ -148,6 +148,53 @@ describe('filterFeatsByCategory', () => {
     expect(unowned.size).toBe(0);
   });
 
+  test('reads additional feats when the colon follows the bold heading, as on the Hellbreaker page', async () => {
+    const base = makeFeat('Hellbreaker Dedication', 2, ['archetype', 'dedication']);
+    const dedication = {
+      ...base,
+      system: {
+        ...base.system,
+        description: {
+          value: '<p><strong>Additional Feats</strong>: <strong>4th</strong> '
+            + '@UUID[Compendium.pf2e.feats-srd.Item.5FyvwI24mnROzh61]{Combat Assessment}, '
+            + '@UUID[Compendium.pf2e.feats-srd.Item.657SMUB2N9VZOgYp]{Lightning Swap}; <strong>10th</strong> '
+            + '@UUID[Compendium.pf2e.feats-srd.Item.y2XeMe1F18lIyo59]{Blind-Fight}</p>',
+        },
+      },
+    };
+    const combatAssessment = makeFeat('Combat Assessment', 1, ['commander', 'fighter']);
+    const blindFight = makeFeat('Blind-Fight', 8, ['fighter']);
+
+    const levels = await collectAdditionalArchetypeFeatLevels(
+      [dedication, combatAssessment, blindFight],
+      new Set(['hellbreaker-dedication']),
+    );
+
+    expect(levels.get('combat-assessment')).toBe(4);
+    expect(levels.get('blind-fight')).toBe(10);
+  });
+
+  test('reads additional feats after a bold label with no colon, as on the Zombie page', async () => {
+    const base = makeFeat('Zombie Dedication', 2, ['archetype', 'dedication']);
+    const dedication = {
+      ...base,
+      system: {
+        ...base.system,
+        description: {
+          value: '<p><strong>Additional Feats</strong> <strong>4th</strong> '
+            + '@UUID[Compendium.pf2e.feats-srd.Item.A4sV0cRU9I8ztbHY]{Bashing Charge}</p>',
+        },
+      },
+    };
+
+    const levels = await collectAdditionalArchetypeFeatLevels(
+      [dedication, makeFeat('Bashing Charge', 2, ['fighter'])],
+      new Set(['zombie-dedication']),
+    );
+
+    expect(levels.get('bashing-charge')).toBe(4);
+  });
+
   test('class feat filtering includes additional archetype feats unlocked by an owned dedication', async () => {
     const dedication = {
       ...makeFeat('Archaeologist Dedication', 2, ['archetype', 'dedication']),

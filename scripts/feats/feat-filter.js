@@ -883,7 +883,9 @@ function extractAdditionalFeatsSection(html) {
   const normalizedHtml = String(html ?? '');
   const stopPattern = '(?=(?:<p>\\s*<strong>\\s*(?:Special:|Access:|Prerequisites:|Requirements:|Frequency:|Trigger:|Effect:)|<strong>\\s*(?:Special:|Access:|Prerequisites:|Requirements:|Frequency:|Trigger:|Effect:)|<(?:h1|h2|h3|h4|h5|h6)\\b[^>]*>\\s*(?:Special|Access|Prerequisites|Requirements|Frequency|Trigger|Effect)\\s*</(?:h1|h2|h3|h4|h5|h6)>|Special:|Access:|Prerequisites:|Requirements:|Frequency:|Trigger:|Effect:|Critical Success:|Success:|Failure:|Critical Failure:|$))';
 
-  const inlineMatch = normalizedHtml.match(new RegExp(`Additional Feats\\s*:\\s*(.+?)${stopPattern}`, 'is'));
+  // "Additional Feats:", or on some journal pages "<strong>Additional Feats</strong>:" or the bold label
+  // with no colon at all. Prose such as "access to additional feats" has neither.
+  const inlineMatch = normalizedHtml.match(new RegExp(`Additional Feats\\s*(?:</strong>\\s*:?|:)\\s*(.+?)${stopPattern}`, 'is'));
   if (inlineMatch?.[1]) return inlineMatch[1].trim();
 
   const headingMatch = normalizedHtml.match(new RegExp(`<(?:h1|h2|h3|h4|h5|h6)\\b[^>]*>\\s*Additional Feats\\s*</(?:h1|h2|h3|h4|h5|h6)>\\s*(.+?)${stopPattern}`, 'is'));
