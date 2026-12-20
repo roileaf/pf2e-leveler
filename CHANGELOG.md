@@ -1,3 +1,9 @@
+## 3.13.9
+
+### Fixed
+
+- **First World Magic and Otherworldly Magic cantrips** - The Gnome and Elf ancestry feats now ask for a primal or arcane cantrip, and the chosen cantrip is added to an innate spellcasting entry of that tradition (#136)
+
 ## 3.13.8
 
 ### Fixed
