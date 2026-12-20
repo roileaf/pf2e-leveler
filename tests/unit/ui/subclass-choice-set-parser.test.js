@@ -452,6 +452,36 @@ describe('CharacterWizard subclass choice-set parsing', () => {
     ]);
   });
 
+  it('offers skill feats, not skills, for "Select a skill feat." choices such as Skill Mastery', async () => {
+    const wizard = new CharacterWizard(createMockActor());
+    const catFall = createDoc({
+      uuid: 'Compendium.pf2e.feats-srd.Item.cat-fall',
+      name: 'Cat Fall',
+      traits: ['general', 'skill'],
+      level: 1,
+    });
+    catFall.system.category = 'skill';
+
+    game.packs.set('pf2e.feats-srd', { getDocuments: jest.fn(async () => [catFall]) });
+
+    const sets = await wizard._parseChoiceSets([
+      {
+        key: 'ChoiceSet',
+        flag: 'skillMasteryRogue',
+        prompt: 'Select a skill feat.',
+        adjustName: false,
+        choices: { itemType: 'feat', filter: ['item:trait:skill'] },
+      },
+    ]);
+
+    expect(sets).toEqual([
+      expect.objectContaining({
+        flag: 'skillMasteryRogue',
+        options: [expect.objectContaining({ uuid: 'Compendium.pf2e.feats-srd.Item.cat-fall', label: 'Cat Fall' })],
+      }),
+    ]);
+  });
+
   it('supports comparison-object filters such as PF2E lte level caps', async () => {
     const wizard = new CharacterWizard(createMockActor());
     const lowLevelFeat = createDoc({

@@ -2342,20 +2342,21 @@ function getSelectedFeatRollOptionSlugs(wizard) {
 }
 
 function isSkillChoiceSet(rule) {
+  // Item-document choices (e.g. Skill Mastery's "Select a skill feat.") pick items, never skills.
+  const itemType = String(rule?.choices?.itemType ?? '').toLowerCase();
+  if (itemType) return itemType === 'skill';
+
   if (String(rule?.flag ?? '').toLowerCase() === 'skill') return true;
 
   const promptKey = String(rule?.prompt ?? '');
   const localizedPrompt = game.i18n?.has?.(promptKey) ? game.i18n.localize(promptKey) : promptKey;
-  if (/select a skill/i.test(localizedPrompt)) return true;
+  if (/select a skill(?!\s+feat)/i.test(localizedPrompt)) return true;
 
   const choiceString = typeof rule?.choices === 'string' ? rule.choices : '';
   if (choiceString === 'skills' || choiceString === 'CONFIG.PF2E.skills') return true;
 
   const configPath = typeof rule?.choices?.config === 'string' ? rule.choices.config : '';
   if (configPath === 'skills' || configPath === 'CONFIG.PF2E.skills') return true;
-
-  const itemType = String(rule?.choices?.itemType ?? '').toLowerCase();
-  if (itemType === 'skill') return true;
 
   const rawFilter = Array.isArray(rule?.choices) ? [] : (rule?.choices?.filter ?? []);
   const filters = JSON.stringify(rawFilter) ?? '';
