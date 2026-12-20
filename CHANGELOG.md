@@ -1,3 +1,9 @@
+## 3.13.8
+
+### Fixed
+
+- **Skill Mastery skill feat choice** - Rogue and Investigator Skill Mastery now offer skill feats for their "Select a skill feat" choice instead of a list of skills
+
 ## 3.13.7
 
 ### Fixed
