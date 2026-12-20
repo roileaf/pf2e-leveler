@@ -944,6 +944,66 @@ describe('applyCreation granted item choices', () => {
     expect(actor.update).toHaveBeenCalledWith({ 'system.resources.focus.value': 1 });
   });
 
+  it('puts an ancestry feat innate cantrip choice in its own innate entry of the feat tradition', async () => {
+    game.settings.get = jest.fn(() => false);
+    game.users = [{ isGM: true, id: 'gm-user' }];
+    ChatMessage.create = jest.fn(async () => {});
+    const actor = createMockActor({
+      items: [{
+        id: 'wizard-entry',
+        type: 'spellcastingEntry',
+        name: 'Wizard Spells',
+        system: { prepared: { value: 'prepared' }, tradition: { value: 'arcane' } },
+      }],
+      system: {
+        resources: { focus: { max: 0, value: 0 } },
+        skills: {},
+        details: { languages: { value: [] }, level: { value: 1 } },
+      },
+    });
+    actor.testUserPermission = jest.fn(() => true);
+    actor.createEmbeddedDocuments = jest.fn(async (_type, docs) => {
+      const created = docs.map((doc) => ({ ...doc, id: `created-${actor.items.length}` }));
+      actor.items.push(...created);
+      return created;
+    });
+    actor.update = jest.fn(async () => {});
+    const spellUuid = 'Compendium.pf2e.spells-srd.Item.tangle-vine';
+    global.fromUuid = jest.fn(async (uuid) => {
+      if (uuid !== spellUuid) return null;
+      const document = { name: 'Tangle Vine', type: 'spell', system: { traits: { value: ['cantrip'], traditions: ['arcane', 'primal'] } } };
+      return { ...document, uuid, toObject: () => foundry.utils.deepClone(document) };
+    });
+
+    await applyCreation(actor, {
+      class: { slug: 'wizard', name: 'Wizard' },
+      ancestryFeat: {
+        uuid: 'Compendium.pf2e.feats-srd.Item.first-world-magic',
+        name: 'First World Magic',
+        choiceSets: [{
+          flag: 'levelerTraditionCantrip1',
+          syntheticType: 'spell-choice',
+          innateTradition: 'primal',
+          options: [{ value: spellUuid, uuid: spellUuid, label: 'Tangle Vine', type: 'spell' }],
+        }],
+        choices: { levelerTraditionCantrip1: spellUuid },
+      },
+      boosts: { free: [] }, languages: [], skills: [], lores: [],
+      grantedFeatSections: [], grantedFeatChoices: {},
+      featGrants: [], permanentItems: [], equipment: [],
+      spells: { cantrips: [], rank1: [] },
+    });
+
+    const innate = actor.items.find((item) => item.type === 'spellcastingEntry' && item.system?.prepared?.value === 'innate');
+    expect(innate).toEqual(expect.objectContaining({
+      system: expect.objectContaining({ tradition: { value: 'primal' } }),
+    }));
+    expect(actor.items.find((item) => item.type === 'spell')).toEqual(expect.objectContaining({
+      name: 'Tangle Vine',
+      system: expect.objectContaining({ location: { value: innate.id } }),
+    }));
+  });
+
   it('adds the selected Deity Domain initial domain spell as a second devotion spell', async () => {
     game.settings.get = jest.fn(() => false);
     game.users = [{ isGM: true, id: 'gm-user' }];

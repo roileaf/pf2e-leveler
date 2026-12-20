@@ -26,6 +26,17 @@ export function getInnateSpellGrantUuids(html) {
   return [...new Set(uuids)];
 }
 
+const TRADITION_CANTRIP_CHOICE_PATTERN =
+  /\bchoose (one|two|three|a|an) cantrips? from the (arcane|divine|occult|primal) spell list\b/u;
+const CHOICE_COUNT_WORDS = { one: 1, two: 2, three: 3, a: 1, an: 1 };
+
+// Feats like First World Magic and Otherworldly Magic ship without rules and only describe the choice.
+export function getTraditionCantripChoice(html) {
+  const match = normalizeDescriptionText(html).match(TRADITION_CANTRIP_CHOICE_PATTERN);
+  if (!match) return null;
+  return { tradition: match[2], count: CHOICE_COUNT_WORDS[match[1]] };
+}
+
 function getDescriptionBlocks(html) {
   const value = String(html ?? '').trim();
   if (!value) return [];

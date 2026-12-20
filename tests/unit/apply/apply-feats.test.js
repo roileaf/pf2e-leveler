@@ -769,6 +769,40 @@ describe('applyFeats', () => {
     expect(mockActor.update).not.toHaveBeenCalled();
   });
 
+  test('adds a chosen First World Magic cantrip as a primal innate spell', async () => {
+    const featUuid = 'Compendium.pf2e.feats-srd.Item.first-world-magic';
+    const spellUuid = 'Compendium.pf2e.spells-srd.Item.tangle-vine';
+    const feat = {
+      name: 'First World Magic', type: 'feat',
+      system: {
+        slug: 'first-world-magic', level: { value: 1 }, rules: [],
+        description: { value: '<p>Choose one cantrip from the primal spell list. You can cast this spell as a primal innate spell at will.</p>' },
+      },
+    };
+    const spell = {
+      name: 'Tangle Vine', type: 'spell',
+      system: { level: { value: 1 }, traits: { value: ['cantrip'], traditions: ['arcane', 'primal'] } },
+    };
+    global.fromUuid = jest.fn(async (uuid) => {
+      const data = uuid === featUuid ? feat : uuid === spellUuid ? spell : null;
+      return data ? { ...data, uuid, toObject: () => foundry.utils.deepClone(data) } : null;
+    });
+    mockActor.createEmbeddedDocuments = jest.fn(async (_type, docs) => {
+      const created = docs.map((doc, index) => ({ ...doc, id: `${doc.type}-${index}` }));
+      mockActor.items.push(...created);
+      return created;
+    });
+
+    await applyFeats(mockActor, {
+      classSlug: 'wizard',
+      levels: { 5: { ancestryFeats: [{ uuid: featUuid, name: feat.name, slug: 'first-world-magic', choices: { levelerTraditionCantrip1: spellUuid } }] } },
+    }, 5);
+
+    const innate = mockActor.items.find((item) => item.type === 'spellcastingEntry');
+    expect(innate).toEqual(expect.objectContaining({ system: expect.objectContaining({ prepared: { value: 'innate' }, tradition: { value: 'primal' } }) }));
+    expect(mockActor.items.find((item) => item.type === 'spell')).toEqual(expect.objectContaining({ name: 'Tangle Vine', system: expect.objectContaining({ location: { value: innate.id } }) }));
+  });
+
   test('adds non-focus GrantItem spells from ancestry feats as innate spells', async () => {
     mockActor.createEmbeddedDocuments = jest
       .fn()

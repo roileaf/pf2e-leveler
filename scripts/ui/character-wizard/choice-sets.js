@@ -13,7 +13,7 @@ import { evaluatePredicate } from '../../utils/predicate.js';
 import { slugify } from '../../utils/pf2e-api.js';
 import { normalizeSkillSlug } from '../../utils/skill-slugs.js';
 import { getChoiceSetFlag } from '../../utils/choice-rule-selection.js';
-import { getEmbeddedSpellChoiceContexts } from '../../utils/spell-description.js';
+import { getEmbeddedSpellChoiceContexts, getTraditionCantripChoice } from '../../utils/spell-description.js';
 import { buildSkillContext } from './skills-languages.js';
 import { parseCurriculum } from './loaders.js';
 
@@ -939,6 +939,7 @@ export async function parseChoiceSets(wizard, rules, currentChoices = {}, source
       if (shouldAllowAutoTrainedSkillSelection(sourceItem, normalizedRule)) set.allowAutoTrainedSelection = true;
       if (Number.isFinite(valueIfAlreadyTrained)) set.valueIfAlreadyTrained = valueIfAlreadyTrained;
       if (normalizedRule.leveler?.syntheticType) set.syntheticType = normalizedRule.leveler.syntheticType;
+      if (normalizedRule.leveler?.innateTradition) set.innateTradition = normalizedRule.leveler.innateTradition;
       if (grantsSkillTraining) set.grantsSkillTraining = true;
       if (Array.isArray(normalizedRule.leveler?.blockedSkills) && normalizedRule.leveler.blockedSkills.length > 0) {
         set.blockedSkills = [...normalizedRule.leveler.blockedSkills];
@@ -1050,6 +1051,7 @@ async function buildSyntheticChoiceSetRules(wizard, rules, currentChoices, sourc
   syntheticRules.push(
     ...buildSyntheticQiSpellChoiceRules(sourceItem, rules),
     ...buildSyntheticEmbeddedSpellChoiceRules(sourceItem, rules),
+    ...buildSyntheticTraditionCantripChoiceRules(sourceItem, rules),
   );
 
   if (!hasSkillFallbackText(sourceItem?.system?.description?.value ?? '')) return syntheticRules;
@@ -1106,6 +1108,28 @@ function buildSyntheticEmbeddedSpellChoiceRules(sourceItem, rules) {
     choices: spellUuids.map((uuid) => ({ value: uuid, uuid, type: 'spell' })),
     leveler: {
       syntheticType: 'spell-choice',
+      sourceName: sourceItem?.name ?? null,
+    },
+  }));
+}
+
+function buildSyntheticTraditionCantripChoiceRules(sourceItem, rules) {
+  if (hasAuthoredSpellChoiceSet(rules)) return [];
+
+  const choice = getTraditionCantripChoice(sourceItem?.system?.description?.value ?? '');
+  if (!choice) return [];
+
+  return Array.from({ length: choice.count }, (_entry, index) => ({
+    key: 'ChoiceSet',
+    flag: `levelerTraditionCantrip${index + 1}`,
+    prompt: 'Select a cantrip.',
+    choices: {
+      itemType: 'spell',
+      filter: ['item:type:spell', 'item:trait:cantrip', `item:tradition:${choice.tradition}`],
+    },
+    leveler: {
+      syntheticType: 'spell-choice',
+      innateTradition: choice.tradition,
       sourceName: sourceItem?.name ?? null,
     },
   }));
@@ -2838,6 +2862,7 @@ const CHOICE_SET_NAMED_FILTER_FIELDS = new Set([
   'damage',
   'tag',
   'trait',
+  'tradition',
   'type',
   'level',
   'slug',
@@ -2906,6 +2931,8 @@ function resolveChoiceSetFilterOperand(item, operand) {
       return (item.otherTags ?? []).map((tag) => String(tag).toLowerCase());
     case 'trait':
       return (item.traits ?? []).map((trait) => String(trait).toLowerCase());
+    case 'tradition':
+      return (item.traditions ?? []).map((tradition) => String(tradition).toLowerCase());
     case 'type':
       return String(item.type ?? '').toLowerCase();
     case 'level':
@@ -2954,6 +2981,8 @@ function matchesChoiceSetFilterString(item, filter) {
       });
     case 'trait':
       return (item.traits ?? []).includes(value);
+    case 'tradition':
+      return (item.traditions ?? []).includes(value.toLowerCase());
     case 'type':
       return getChoiceItemRollType(item) === value.toLowerCase();
     case 'level':

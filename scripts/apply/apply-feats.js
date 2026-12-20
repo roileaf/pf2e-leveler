@@ -6,7 +6,8 @@ import {
   extractCompendiumUuidsByCategory,
   isCompendiumUuidInCategory,
 } from '../system-support/profiles.js';
-import { getInnateSpellGrantUuids, hasEmbeddedSpellChoiceDescription } from '../utils/spell-description.js';
+import { getInnateSpellGrantUuids, getTraditionCantripChoice, hasEmbeddedSpellChoiceDescription } from '../utils/spell-description.js';
+import { ensureInnateSpellcastingEntry } from '../utils/innate-spellcasting.js';
 import { isRepeatableFeat } from '../utils/feat-limits.js';
 import { presetChoiceRuleSelections } from '../utils/choice-rule-selection.js';
 
@@ -179,41 +180,23 @@ function addFeatGrantedSpell(spell, source, focusSpells, innateSpells) {
     return;
   }
 
-  if (!innateSpells.some((entry) => entry.uuid === spell.uuid)) {
-    innateSpells.push(spell);
+  if (!innateSpells.some((entry) => entry.spell.uuid === spell.uuid)) {
+    const tradition = getTraditionCantripChoice(source?.system?.description?.value ?? '')?.tradition ?? null;
+    innateSpells.push({ spell, tradition });
   }
 }
 
 async function applyInnateSpellsFromFeats(actor, innateSpells) {
-  if (innateSpells.length === 0) return;
-
-  const innateEntry = await ensureInnateSpellcastingEntry(actor, innateSpells[0]);
-
-  for (const spell of innateSpells) {
+  for (const { spell, tradition } of innateSpells) {
     const existing = actor.items?.find((i) => i.type === 'spell' && (i.sourceId ?? i.flags?.core?.sourceId) === spell.uuid);
     if (existing) continue;
+    const innateEntry = tradition
+      ? await ensureInnateSpellcastingEntry(actor, tradition)
+      : await ensureInnateSpellcastingEntry(actor, spell.system?.traits?.traditions?.[0], { matchTradition: false });
     const spellData = foundry.utils.deepClone(spell.toObject());
     spellData.system.location = { value: innateEntry.id };
     await actor.createEmbeddedDocuments('Item', [spellData]);
   }
-}
-
-async function ensureInnateSpellcastingEntry(actor, spell) {
-  const existing = actor.items?.find((i) => i.type === 'spellcastingEntry' && i.system?.prepared?.value === 'innate');
-  if (existing) return existing;
-
-  const traditions = spell.system?.traits?.traditions ?? [];
-  const created = await actor.createEmbeddedDocuments('Item', [{
-    name: 'Innate Spells',
-    type: 'spellcastingEntry',
-    system: {
-      tradition: { value: traditions[0] ?? 'arcane' },
-      prepared: { value: 'innate' },
-      ability: { value: 'cha' },
-      proficiency: { value: 1 },
-    },
-  }]);
-  return created[0];
 }
 
 async function applyFocusSpells(actor, plan, focusSpells) {

@@ -15,6 +15,7 @@ import { buildFeatGrantRequirements, getAutomaticFeatGrantEntries, mergeFeatGran
 import { normalizeSkillSlug } from '../utils/skill-slugs.js';
 import { extractCompendiumUuidsByCategory, isCompendiumUuidInCategory } from '../system-support/profiles.js';
 import { hasEmbeddedSpellChoiceDescription } from '../utils/spell-description.js';
+import { ensureInnateSpellcastingEntry } from '../utils/innate-spellcasting.js';
 import { resolveSpellcastingTradition } from '../data/subclass-spells.js';
 import { getAutomaticLoreProficiencies } from '../classes/progression.js';
 import { getCreationLoreSkillNames } from './creation-model.js';
@@ -576,6 +577,7 @@ export function getAdditionalSelectedItems(data) {
         uuid,
         name: option?.label ?? choiceSet.prompt ?? 'Selected Spell',
         _type: 'spell',
+        ...(choiceSet.innateTradition ? { innateTradition: choiceSet.innateTradition } : {}),
       });
     }
   }
@@ -1242,7 +1244,9 @@ async function applySelectedSpell(actor, entry, data) {
   if (existing) return;
 
   const focusLike = isFocusLikeSpell(spell);
-  const spellEntry = await ensureSpellcastingEntry(actor, spell, data, { focusLike });
+  const spellEntry = entry.innateTradition
+    ? await ensureInnateSpellcastingEntry(actor, entry.innateTradition)
+    : await ensureSpellcastingEntry(actor, spell, data, { focusLike });
   const spellData = foundry.utils.deepClone(spell.toObject());
   spellData.system.location = { value: spellEntry.id };
   await actor.createEmbeddedDocuments('Item', [spellData]);

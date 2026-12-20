@@ -2585,6 +2585,38 @@ describe('CharacterWizard subclass choice-set parsing', () => {
     expect(sets[0].options.every((option) => option.level === 1)).toBe(true);
   });
 
+  it('synthesizes a primal innate cantrip choice for First World Magic', async () => {
+    const spell = (name, traditions, traits = ['cantrip', 'concentrate']) => {
+      const doc = createDoc({ uuid: `Compendium.pf2e.spells-srd.Item.${name}`, name, type: 'spell', traits });
+      doc.system.traits.traditions = traditions;
+      return doc;
+    };
+    game.packs.set('pf2e.spells-srd', {
+      getDocuments: jest.fn(async () => [
+        spell('Tangle Vine', ['arcane', 'primal']),
+        spell('Ignition', ['arcane', 'primal']),
+        spell('Divine Lance', ['divine']),
+        spell('Heal', ['divine', 'primal'], ['healing']),
+      ]),
+    });
+    const wizard = new CharacterWizard(createMockActor());
+    const feat = createDoc({
+      uuid: 'Compendium.pf2e.feats-srd.Item.first-world-magic',
+      name: 'First World Magic',
+      traits: ['gnome'],
+    });
+    feat.system.description.value = '<p>Your connection to the First World grants you a primal innate spell, much like those of the fey. Choose one cantrip from the primal spell list. You can cast this spell as a primal innate spell at will. A cantrip is heightened to a spell rank equal to half your level rounded up.</p>';
+
+    const sets = await wizard._parseChoiceSets([], {}, feat);
+
+    expect(sets).toHaveLength(1);
+    expect(sets[0]).toEqual(expect.objectContaining({
+      syntheticType: 'spell-choice',
+      innateTradition: 'primal',
+    }));
+    expect(sets[0].options.map((option) => option.label).sort()).toEqual(['Ignition', 'Tangle Vine']);
+  });
+
   it('synthesizes spell choices from SF2e embedded spell links', async () => {
     global.game.system.id = 'sf2e';
     const wizard = new CharacterWizard(createMockActor());
