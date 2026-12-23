@@ -1,3 +1,9 @@
+## 3.13.10
+
+### Changed
+
+- **socketlib is no longer needed** - Player review requests now reach the GM through Foundry's own queries. If no GM is online, or the GM's client doesn't answer within 10 seconds, the request still arrives as a GM whisper and shows up in the Review Requests panel. Everyone should reload after updating
+
 ## 3.13.9
 
 ### Fixed
