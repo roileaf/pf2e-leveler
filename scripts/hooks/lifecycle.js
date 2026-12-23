@@ -5,14 +5,13 @@ import { ensureClassRegistry } from '../classes/ensure.js';
 import { registerLevelerKeybindings, registerSheetIntegration } from '../ui/sheet-integration.js';
 import { ensureLevelerTemplatesLoaded } from '../ui/template-preload.js';
 import { info } from '../utils/logger.js';
-import { registerReviewRequestSocket } from '../access/review-requests.js';
+import { registerReviewRequestQuery } from '../access/review-requests.js';
 import { registerPlanCommentsHooks } from './plan-comments-sync.js';
 import { registerPlannedChoicePreselect } from './planned-choice-preselect.js';
 
 export function registerLifecycleHooks() {
   Hooks.once('init', onInit);
   Hooks.once('ready', onReady);
-  Hooks.once('socketlib.ready', registerReviewRequestSocket);
 }
 
 async function onInit() {
@@ -20,6 +19,7 @@ async function onInit() {
 
   registerSettings();
   registerLevelerKeybindings();
+  registerReviewRequestQuery();
   await migrateLegacyFeatCompendiumsSetting();
   registerClasses();
   registerHandlebarsHelpers();

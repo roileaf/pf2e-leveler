@@ -4,8 +4,9 @@ export const REVIEW_REQUESTS_SETTING = 'reviewRequests';
 export const REVIEW_REQUEST_STATUS = { PENDING: 'pending', RESOLVED: 'resolved', DISMISSED: 'dismissed' };
 export const REVIEW_WORKFLOW_MODES = { DISABLED: 'disabled', OPTIONAL: 'optional', REQUIRED: 'required' };
 
-// socketlib socket handle, set on the 'socketlib.ready' hook (see registerReviewRequestSocket).
-let socket = null;
+const RECORD_REQUEST_QUERY = `${MODULE_ID}.recordReviewRequest`;
+// A query to a GM who drops out never settles by itself; past this the request goes out as a whisper.
+const RECORD_REQUEST_TIMEOUT = 10_000;
 
 export function buildReviewRequest({ id, ts, itemUuid, itemName, actorId, actorName, requesterUserId, requesterName, note } = {}) {
   return {
@@ -104,8 +105,11 @@ export async function importOrphanedReviewRequests() {
 }
 
 export async function recordIncomingReviewRequest(request) {
-  // Invoked via socketlib executeAsGM, so this always runs on exactly one connected GM.
-  await saveReviewRequests(addReviewRequest(getReviewRequests(), request));
+  // Runs on the one GM the query was sent to. The request may already be here from its whisper,
+  // when this GM answered too late.
+  const existing = getReviewRequests();
+  if (existing.some((entry) => entry?.id === request?.id)) return;
+  await saveReviewRequests(addReviewRequest(existing, request));
   ui.notifications?.info(
     game.i18n.format('PF2E_LEVELER.REVIEW_REQUEST.RECEIVED', {
       name: request?.requesterName ?? '',
@@ -126,13 +130,15 @@ export async function deleteReviewRequest(id) {
   if (message) await message.delete().catch(() => {});
 }
 
-export function registerReviewRequestSocket() {
-  if (typeof globalThis.socketlib === 'undefined') {
-    console.warn('pf2e-leveler | socketlib not available; review requests will fall back to GM whispers');
-    return;
-  }
-  socket = globalThis.socketlib.registerModule(MODULE_ID);
-  socket.register('recordReviewRequest', recordIncomingReviewRequest);
+export function registerReviewRequestQuery() {
+  CONFIG.queries[RECORD_REQUEST_QUERY] = recordIncomingReviewRequest;
+}
+
+async function sendToGM(request) {
+  if (game.user?.isGM) return recordIncomingReviewRequest(request);
+  const gm = game.users?.activeGM;
+  if (!gm) throw new Error('No GM is connected');
+  return gm.query(RECORD_REQUEST_QUERY, request, { timeout: RECORD_REQUEST_TIMEOUT });
 }
 
 export async function promptReviewRequest({ item, actor } = {}) {
@@ -165,16 +171,13 @@ export async function submitReviewRequest({ item, actor, note } = {}) {
     note: note ?? '',
   });
   try {
-    if (!socket) throw new Error('socketlib socket unavailable');
-    // executeAsGM runs recordReviewRequest on a connected GM (or locally if the caller is a GM),
-    // so the request is reliably persisted regardless of who triggers it.
-    await socket.executeAsGM('recordReviewRequest', request);
+    await sendToGM(request);
     ui.notifications?.info(game.i18n.localize('PF2E_LEVELER.REVIEW_REQUEST.SENT'));
   } catch (err) {
-    // socketlib's live path is unavailable (module not active) or no GM is connected. The request
+    // No GM is connected, the GM didn't answer, or this user may not send queries. The request
     // is NOT lost: deliver it durably as a flagged GM-whisper that the Review Requests panel folds
-    // into the stored list the next time a GM opens it. (Enable socketlib for the instant path.)
-    console.warn('pf2e-leveler | review request delivered via GM-whisper fallback (socketlib inactive or no GM connected)', err);
+    // into the stored list the next time a GM opens it.
+    console.warn('pf2e-leveler | review request delivered via GM-whisper fallback', err);
     const esc = foundry.utils.escapeHTML;
     await ChatMessage.create({
       whisper: ChatMessage.getWhisperRecipients('GM').map((user) => user.id),
