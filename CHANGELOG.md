@@ -1,3 +1,9 @@
+## 3.13.11
+
+### Fixed
+
+- **Armor Proficiency at 1st level** - Character creation now takes armor training from the chosen class and subclass into account, so the feat offers medium or heavy armor instead of always offering light (#137)
+
 ## 3.13.10
 
 ### Changed
