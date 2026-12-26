@@ -173,7 +173,7 @@ export async function getApplyPromptRows(wizard) {
     const rules = item.system?.rules ?? [];
     for (const rule of rules) {
       if (rule.key !== 'ChoiceSet') continue;
-      if (!matchesChoiceSetPredicate(rule.predicate, buildChoiceSetRollOptions(wizard, rules, getCurrentChoices(wizard, item, optionSource)))) continue;
+      if (!matchesChoiceSetPredicate(rule.predicate, await buildChoiceSetRollOptions(wizard, rules, getCurrentChoices(wizard, item, optionSource)))) continue;
       await addRow(sourceLabel, rule, optionSource);
 
       const selectedItem = await resolveSelectedChoiceItem(rule, optionSource);

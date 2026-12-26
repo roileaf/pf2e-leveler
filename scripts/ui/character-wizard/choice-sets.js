@@ -14,6 +14,7 @@ import { slugify } from '../../utils/pf2e-api.js';
 import { normalizeSkillSlug } from '../../utils/skill-slugs.js';
 import { getChoiceSetFlag } from '../../utils/choice-rule-selection.js';
 import { getEmbeddedSpellChoiceContexts, getTraditionCantripChoice } from '../../utils/spell-description.js';
+import { getDefenseRanks } from './defense-ranks.js';
 import { buildSkillContext } from './skills-languages.js';
 import { parseCurriculum } from './loaders.js';
 
@@ -924,7 +925,7 @@ export async function parseChoiceSets(wizard, rules, currentChoices = {}, source
     if (!flag) continue;
     const normalizedRule = { ...rule, flag };
     if (isInternalFixedSkillRankChoiceSet(normalizedRule, allRules)) continue;
-    const rollOptions = buildChoiceSetRollOptions(wizard, allRules, currentChoices);
+    const rollOptions = await buildChoiceSetRollOptions(wizard, allRules, currentChoices);
     if (!matchesChoiceSetPredicate(normalizedRule.predicate, rollOptions)) continue;
     const options = await resolveChoiceSetOptions(wizard, normalizedRule, currentChoices, sourceItem, rollOptions);
     if (options.length > 0) {
@@ -2171,7 +2172,7 @@ function areChoiceSetsSatisfied(choiceSets, currentChoices) {
   });
 }
 
-export function buildChoiceSetRollOptions(wizard, rules, currentChoices) {
+export async function buildChoiceSetRollOptions(wizard, rules, currentChoices) {
   const values = {};
   for (const option of getExplicitChoiceSetRollOptions(wizard)) {
     values[option] = true;
@@ -2195,8 +2196,8 @@ export function buildChoiceSetRollOptions(wizard, rules, currentChoices) {
   for (const slug of getFeatureRollOptionSlugs(wizard)) {
     values[`feature:${slug}`] = true;
   }
-  for (const category of ['unarmored', 'light', 'medium', 'heavy']) {
-    const rank = getActorDefenseRank(wizard, category);
+  const defenseRanks = await getDefenseRanks(wizard, { resolveDocument, matchesGrantPredicate });
+  for (const [category, rank] of Object.entries(defenseRanks)) {
     values[`defense:${category}:rank:${rank}`] = true;
   }
   return values;
@@ -2262,13 +2263,6 @@ function addFeatureRollOptionSlug(slugs, source) {
     const slug = slugify(String(candidate ?? ''));
     if (slug) slugs.add(slug);
   }
-}
-
-function getActorDefenseRank(wizard, category) {
-  const defenses = wizard?.actor?.system?.proficiencies?.defenses ?? {};
-  const entry = defenses?.[category] ?? wizard?.actor?.system?.defenses?.[category] ?? null;
-  const rank = Number(entry?.rank ?? entry?.value ?? entry);
-  return Number.isFinite(rank) ? rank : 0;
 }
 
 function choiceGrantsKnownDefenseTraining(choice, rollOptions) {

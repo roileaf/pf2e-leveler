@@ -58,6 +58,7 @@ export function activateCharacterWizardListeners(wizard, el) {
       const options = await wizard._loadOptionalClassArchetypes(classEntry);
       const item = input.checked ? options.find((option) => option.uuid === input.dataset.uuid) ?? null : null;
       setClassArchetype(wizard.data, item, input.dataset.target);
+      wizard._featChoiceDataDirty = true;
       wizard._saveAndRender();
     });
   });
@@ -240,6 +241,7 @@ export function activateCharacterWizardListeners(wizard, el) {
         } else {
           setSubclass(wizard.data, item, tradition, spellUuids, grantedSkills, grantedLores, choiceSets, curriculum);
         }
+        wizard._featChoiceDataDirty = true;
         await wizard._saveAndRender();
       }
     });
@@ -373,6 +375,7 @@ export function activateCharacterWizardListeners(wizard, el) {
             setSubclass(wizard.data, null, null, null, null, null, null, null);
             setDualSubclass(wizard.data, null, null, null, null, null, null, null);
           }
+          wizard._featChoiceDataDirty = true;
         },
         clearImplement: () => setImplement(wizard.data, null, target),
         clearInnovationItem: () => setInnovationItem(wizard.data, null, target),
