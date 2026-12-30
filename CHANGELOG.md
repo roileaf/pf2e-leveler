@@ -1,3 +1,9 @@
+## 3.14.1
+
+### Fixed
+
+- **Feats asking for a second deity** - Mortal Herald, Avenger, Vindicator and the Cleric and Champion dedications no longer ask for a deity when the character already has one, whether it is on the character sheet, picked in the creation wizard or planned at an earlier level. Skills that come from the deity now follow the one you already have
+
 ## 3.14.0
 
 ### Added
