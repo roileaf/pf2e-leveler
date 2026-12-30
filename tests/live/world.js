@@ -1,5 +1,7 @@
 import { documentRunMarker, ownedDocumentIds, validateRunId } from './ownership.mjs';
 
+export * from './issues-138-140.js';
+
 const MODULE_ID = 'pf2e-leveler';
 const MARKER = 'liveTestRun';
 
@@ -99,7 +101,7 @@ async function configureVariant(world, enabledVariant) {
   }
 }
 
-function openApplications() {
+export function openApplications() {
   return new Set([
     ...Object.values(ui.windows ?? {}),
     ...(foundry.applications.instances?.values?.() ?? []),
@@ -207,7 +209,7 @@ export async function createSpellbookFixture(data) {
   return { ...fixture, entry: entry.id };
 }
 
-function ownedActor({ runId, actor }) {
+export function ownedActor({ runId, actor }) {
   validateRunId(runId);
   const document = game.actors.get(actor);
   if (!document || documentRunMarker(document, MODULE_ID, MARKER) !== runId)
@@ -226,7 +228,7 @@ function wizardFor(data) {
   return wizard;
 }
 
-async function waitFor(check, message, timeout = 30000) {
+export async function waitFor(check, message, timeout = 30000) {
   const deadline = Date.now() + timeout;
   while (Date.now() < deadline) {
     const value = await check();
@@ -438,7 +440,7 @@ async function waitForActorSheet(actor) {
   );
 }
 
-async function openWizardFor(data) {
+export async function openWizardFor(data) {
   const actor = ownedActor(data);
   const sheet = await waitForActorSheet(actor);
   const launch = await waitFor(
@@ -460,7 +462,7 @@ function plannerFor(data) {
   return planner;
 }
 
-async function openPlannerFor(data) {
+export async function openPlannerFor(data) {
   const actor = ownedActor(data);
   const sheet = await waitForActorSheet(actor);
   const launch = await waitFor(
@@ -954,7 +956,7 @@ export async function creationEquipmentBudgetRemainderAudit(data) {
   };
 }
 
-async function packDocumentByName(packId, name) {
+export async function packDocumentByName(packId, name) {
   const pack = game.packs.get(packId);
   if (!pack) throw Error(`Compendium unavailable: ${packId}`);
   const entry = (await pack.getIndex()).find((item) => item.name === name);
@@ -1419,7 +1421,7 @@ function actorMutationSnapshot(actor) {
   });
 }
 
-async function withApplyConfirmation(value, callback) {
+export async function withApplyConfirmation(value, callback) {
   const original = foundry.applications.api.DialogV2.confirm;
   foundry.applications.api.DialogV2.confirm = async () => value;
   try {
@@ -1429,7 +1431,7 @@ async function withApplyConfirmation(value, callback) {
   }
 }
 
-async function markNewMessages(runId, beforeIds) {
+export async function markNewMessages(runId, beforeIds) {
   const messages = game.messages.filter((message) => !beforeIds.has(message.id));
   await Promise.all(messages.map((message) => message.setFlag(MODULE_ID, MARKER, runId)));
   return messages;

@@ -1,6 +1,8 @@
 export const MODULE_ID = 'pf2e-leveler';
 
 export const PLAN_FLAG = 'plan';
+// Marks the level change made by applying a plan, so the level-up hook does not offer that plan again.
+export const PLAN_APPLIED_OPTION = 'levelerPlanApplied';
 export const MIXED_ANCESTRY_UUID = 'pf2e-leveler.synthetic.heritage.mixed-ancestry';
 export const MIXED_ANCESTRY_CHOICE_FLAG = 'mixedAncestry';
 

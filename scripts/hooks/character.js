@@ -1,4 +1,4 @@
-import { MODULE_ID, PLAN_FLAG } from '../constants.js';
+import { MODULE_ID, PLAN_APPLIED_OPTION, PLAN_FLAG } from '../constants.js';
 
 const pendingLevelChanges = new Map();
 
@@ -17,13 +17,14 @@ function onPreUpdateActor(actor, updateData, _options, userId) {
   pendingLevelChanges.set(actor.id, oldLevel);
 }
 
-function onUpdateActor(actor, updateData, _options, userId) {
+function onUpdateActor(actor, updateData, options, userId) {
   if (actor.type !== 'character' || game.user.id !== userId) return;
 
   const newLevel = updateData?.system?.details?.level?.value;
   if (!newLevel) return;
   const oldLevel = pendingLevelChanges.get(actor.id) ?? Math.max(1, newLevel - 1);
   pendingLevelChanges.delete(actor.id);
+  if (options?.[PLAN_APPLIED_OPTION]) return;
 
   const plan = actor.getFlag(MODULE_ID, PLAN_FLAG);
   if (!plan) return;

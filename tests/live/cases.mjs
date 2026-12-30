@@ -480,6 +480,271 @@ export const issueRegressionCases = [
       },
     ],
   },
+  {
+    name: 'issue-138-patron-entry',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'dedicationPatronEntryAudit',
+        expect: {
+          separateCantripPicker: false,
+          prompts: '',
+          entries: 1,
+          tradition: 'occult',
+          prepared: 'prepared',
+          spells: 'Daze, Shield',
+          slots: '1/0/0/0/0',
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-138-patron-change',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'dedicationPatronChangeAudit',
+        expect: {
+          level2: 'Daze',
+          level4: 'Bless',
+          noticeCount: 1,
+          noticeNamesSpells: true,
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-138-breadth-slots',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'dedicationBreadthAudit',
+        expect: {
+          tradition: 'arcane',
+          slots: '2/2/1/1/0',
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-138-tradition-prerequisites',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    steps: [
+      {
+        session: 'gm',
+        operation: 'dedicationPrerequisiteAudit',
+        expect: {
+          expertWitchWithMaster: true,
+          expertWitchWithExpert: false,
+          masterWitchWithLegendary: true,
+          expertSummonerWithMaster: true,
+          masterSummonerWithMaster: false,
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-138-summoner',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'dedicationSummonerAudit',
+        expect: {
+          eidolonChoices: 1,
+          prompts: '',
+          eidolonOnSheet: true,
+          entriesAtLevel2: 0,
+          tradition: 'primal',
+          prepared: 'spontaneous',
+          spells: 'Heal, Light, Tangle Vine',
+          slots: '2/1/0/0/0',
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-138-eldritch-archer',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'featOwnSpellcastingAudit',
+        expect: {
+          cantripRequested: true,
+          entries: 1,
+          tradition: 'divine',
+          prepared: 'spontaneous',
+          ability: 'cha',
+          spells: 'Divine Lance',
+          slots: '1/0/0/0/0',
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-139-reapply-warning',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: true,
+    steps: [
+      {
+        session: 'gm',
+        operation: 'creationReapplyWarningAudit',
+        expect: {
+          warnedOnFreshSheet: false,
+          warned: true,
+          listed: 'Angelkin, Daze, Longsword',
+          unchangedAfterNo: true,
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-139-creation-grants',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: true,
+    steps: [
+      {
+        session: 'gm',
+        operation: 'creationGrantsAudit',
+        expect: {
+          gateSkills: '',
+          multilingualLanguages: 2,
+          apparitionsFound: true,
+          apparitionsWithoutLores: '',
+          apparitionsWithoutSpells: '',
+          apparitionsWithoutVesselSpell: '',
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-139-language-rarity',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    steps: [
+      {
+        session: 'player',
+        operation: 'plannerLanguageRarityAudit',
+        expect: {
+          worldHasSecretLanguages: true,
+          commonOffered: true,
+          secretOffered: '',
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-140-skill-choice',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'featSkillChoiceAudit',
+        expect: {
+          offered: 'diplomacy-expert, intimidation-expert',
+          prompts: '',
+          diplomacy: 2,
+          intimidation: 1,
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-140-planner-choices',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'featPlannerChoicesAudit',
+        expect: {
+          ordersOffered: true,
+          ownOrderOffered: false,
+          languageChoices: 2,
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-140-cantrip-expansion',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'cantripExpansionAudit',
+        expect: {
+          picksAsked: 0,
+          clericCantrips: 7,
+          fontCantrips: 5,
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-140-signature-cantrips',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'signatureCantripAudit',
+        expect: {
+          firstRankCandidates: 'Fear',
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-140-passive-formulas',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    steps: [
+      {
+        session: 'gm',
+        operation: 'passiveFormulaFeatsAudit',
+        expect: {
+          passiveFeatsAsking: '',
+          magicalCraftingAsks: true,
+        },
+      },
+    ],
+  },
+  {
+    name: 'planner-applies-level-once',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'planAppliedOnceAudit',
+        expect: { level: 2, confirmations: 1, messages: 1 },
+      },
+    ],
+  },
 ];
 
 export const variantCases = [

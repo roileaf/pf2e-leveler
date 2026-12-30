@@ -131,7 +131,7 @@ describe('applyPlan', () => {
     expect(ChatMessage.create).toHaveBeenCalledWith(expect.objectContaining({
       content: expect.stringContaining('@UUID[Compendium.pf2e.equipment-srd.Item.formula-5]{formula-5}'),
     }));
-    expect(actor.update).toHaveBeenCalledWith({ 'system.details.level.value': 8 });
+    expect(actor.update).toHaveBeenCalledWith({ 'system.details.level.value': 8 }, { levelerPlanApplied: true });
   });
 
   test('leaves experience alone when resetXpOnLevelUp is off', async () => {
@@ -145,7 +145,7 @@ describe('applyPlan', () => {
 
     expect(game.settings.get).toHaveBeenCalledWith('pf2e-leveler', 'resetXpOnLevelUp');
     expect(actor.update).toHaveBeenCalledTimes(1);
-    expect(actor.update).toHaveBeenCalledWith({ 'system.details.level.value': 5 });
+    expect(actor.update).toHaveBeenCalledWith({ 'system.details.level.value': 5 }, { levelerPlanApplied: true });
   });
 
   describe('with resetXpOnLevelUp on', () => {
@@ -169,7 +169,7 @@ describe('applyPlan', () => {
       expect(actor.update).toHaveBeenCalledWith({
         'system.details.level.value': 5,
         'system.details.xp.value': 20,
-      });
+      }, { levelerPlanApplied: true });
     });
 
     test('uses a custom XP threshold and deducts it once per level gained', async () => {
@@ -180,7 +180,7 @@ describe('applyPlan', () => {
       expect(actor.update).toHaveBeenCalledWith({
         'system.details.level.value': 6,
         'system.details.xp.value': 100,
-      });
+      }, { levelerPlanApplied: true });
     });
 
     test('never drops XP below 0 when leveling without enough XP', async () => {
@@ -191,7 +191,7 @@ describe('applyPlan', () => {
       expect(actor.update).toHaveBeenCalledWith({
         'system.details.level.value': 5,
         'system.details.xp.value': 0,
-      });
+      }, { levelerPlanApplied: true });
     });
 
     test('falls back to 1000 XP per level when the actor has no XP threshold', async () => {
@@ -202,7 +202,7 @@ describe('applyPlan', () => {
       expect(actor.update).toHaveBeenCalledWith({
         'system.details.level.value': 5,
         'system.details.xp.value': 250,
-      });
+      }, { levelerPlanApplied: true });
     });
   });
 
