@@ -1,6 +1,7 @@
 import { documentRunMarker, ownedDocumentIds, validateRunId } from './ownership.mjs';
 
 export * from './issues-138-140.js';
+export * from './deity-guidance.js';
 
 const MODULE_ID = 'pf2e-leveler';
 const MARKER = 'liveTestRun';
@@ -25,7 +26,13 @@ function recoverySettings() {
   return [
     ...Object.values(variantSettings()),
     { namespace: MODULE_ID, key: 'startingWealthMode' },
+    { namespace: MODULE_ID, key: 'gmContentGuidance' },
+    { namespace: MODULE_ID, key: 'playerDisallowedContentMode' },
   ];
+}
+
+function settingEquals({ namespace, key }, value) {
+  return JSON.stringify(game.settings.get(namespace, key)) === JSON.stringify(value);
 }
 
 function requireGm() {
@@ -63,7 +70,7 @@ export async function restoreVariantSettings({ world, settings }) {
     );
     if (!allowed) throw Error(`Refusing to restore unowned setting: ${namespace}.${key}`);
     requireRegisteredSetting({ namespace, key });
-    if (game.settings.get(namespace, key) !== value) await game.settings.set(namespace, key, value);
+    if (!settingEquals(setting, value)) await game.settings.set(namespace, key, value);
   }
   return { restored: settings.length };
 }
@@ -79,7 +86,7 @@ export function verifyVariantSettings({ world, settings }) {
     );
     if (!allowed) throw Error(`Refusing to verify unowned setting: ${namespace}.${key}`);
     requireRegisteredSetting({ namespace, key });
-    return game.settings.get(namespace, key) !== value;
+    return !settingEquals({ namespace, key }, value);
   });
   return {
     restored: mismatches.length === 0,
@@ -255,7 +262,7 @@ async function waitForWizard(data) {
   );
 }
 
-async function clickWizardStep(wizard, stepId) {
+export async function clickWizardStep(wizard, stepId) {
   const visibleIndex = wizard.visibleSteps.indexOf(stepId);
   if (visibleIndex < 0) throw Error(`Wizard step is unavailable: ${stepId}`);
   const button = wizard.element?.querySelectorAll('[data-action="goToStep"]')?.[visibleIndex];
@@ -400,22 +407,21 @@ async function selectFirstItem(wizard, stepId) {
   if (!wizard._isStepComplete(stepId)) throw Error(`Selected ${stepId} did not complete step`);
 }
 
-async function selectClass(wizard, preferredSlug = null) {
+export async function selectClass(wizard, preferredSlug = null) {
   await clickWizardStep(wizard, 'class');
-  const buttons = await waitFor(
-    () => selectableItemButtons(wizard).length && selectableItemButtons(wizard),
-    'No selectable class rendered',
-  );
-  const entries = await Promise.all(
-    buttons.map(async (button) => ({
-      button,
-      document: await fromUuid(button.dataset.uuid).catch(() => null),
-    })),
-  );
-  const selection =
-    entries.find((entry) => entry.document?.slug === preferredSlug) ??
-    entries.find((entry) => entry.document?.type === 'class');
-  if (!selection) throw Error('Class catalog rendered without class documents');
+  // The previous step's cards can still be on screen for a moment, so wait for class documents.
+  const selection = await waitFor(async () => {
+    const entries = await Promise.all(
+      selectableItemButtons(wizard).map(async (button) => ({
+        button,
+        document: await fromUuid(button.dataset.uuid).catch(() => null),
+      })),
+    );
+    const classes = entries.filter(
+      (entry) => entry.button.isConnected && entry.document?.type === 'class',
+    );
+    return classes.find((entry) => entry.document.slug === preferredSlug) ?? classes[0];
+  }, 'Class catalog rendered without class documents');
   await clickItemByUuid(wizard, selection.button.dataset.uuid);
   return selection.document?.slug ?? wizard.data.class?.slug;
 }

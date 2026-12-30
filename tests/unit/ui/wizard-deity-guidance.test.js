@@ -116,7 +116,7 @@ describe('content guidance on the deity step', () => {
         level: { value: 2 },
         traits: { value: ['archetype', 'dedication'] },
         description: { value: '' },
-        rules: [{ key: 'ChoiceSet', flag: 'deity', prompt: 'Deity', choices: { filter: ['item:category:deity'], itemType: 'deity' } }],
+        rules: [{ key: 'ChoiceSet', flag: 'deity', prompt: 'Deity', predicate: [{ not: 'deity' }], choices: { filter: ['item:category:deity'], itemType: 'deity' } }],
       },
     };
     const names = (options) => options.map((option) => option.label);
@@ -254,5 +254,44 @@ describe('PF2e deity categories', () => {
     } finally {
       game.settings.get = originalGet;
     }
+  });
+});
+
+describe('choices whose condition mentions their own pick', () => {
+  const abadar = { uuid: 'Compendium.pf2e.deities.Item.abadar', name: 'Abadar', type: 'deity', img: 'icon.webp', category: 'deity' };
+  const vindicatorRules = [
+    { key: 'ChoiceSet', flag: 'deity', prompt: 'Deity', predicate: [{ not: 'deity' }], choices: { filter: ['item:category:deity'], itemType: 'deity' } },
+    {
+      key: 'ChoiceSet',
+      rollOption: 'sanctification',
+      prompt: 'Sanctification',
+      predicate: [{ nor: ['sanctification:holy', 'sanctification:unholy'] }],
+      choices: [{ value: 'holy', label: 'Holy' }, { value: 'unholy', label: 'Unholy' }],
+    },
+  ];
+  const parse = async (rules, choices = {}) => {
+    const wizard = new CharacterWizard(createMockActor());
+    wizard._loadCompendium = async () => [abadar];
+    return wizard._parseChoiceSets(rules, choices);
+  };
+
+  test('stay listed after picking, so the pick can be seen and changed', async () => {
+    const before = await parse(vindicatorRules);
+    expect(before).toHaveLength(2);
+    const choices = { [before[0].flag]: abadar.uuid, [before[1].flag]: 'holy' };
+
+    expect((await parse(vindicatorRules, choices)).map((choiceSet) => choiceSet.flag)).toEqual(before.map((choiceSet) => choiceSet.flag));
+  });
+
+  test('still react to picks made in other choices, also when both share a flag', async () => {
+    const rules = [
+      { key: 'ChoiceSet', flag: 'augmentation', rollOption: 'enhancement', prompt: 'A', choices: [{ value: 'resistance', label: 'R' }, { value: 'lore', label: 'L' }] },
+      { key: 'ChoiceSet', flag: 'detail', prompt: 'B', predicate: ['enhancement:resistance'], choices: [{ value: 'fire', label: 'Fire' }] },
+      { key: 'ChoiceSet', flag: 'augmentation', rollOption: 'enhancement:lore', prompt: 'C', predicate: ['enhancement:lore'], choices: [{ value: 'lore', label: 'L' }] },
+    ];
+    const prompts = async (choices) => (await parse(rules, choices)).map((choiceSet) => choiceSet.prompt);
+
+    expect(await prompts({ augmentation: 'resistance' })).toEqual(['A', 'B']);
+    expect(await prompts({ augmentation: 'lore' })).toEqual(['A', 'C']);
   });
 });

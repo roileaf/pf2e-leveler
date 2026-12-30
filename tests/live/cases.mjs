@@ -337,7 +337,12 @@ export const issueRegressionCases = [
       {
         session: 'gm',
         operation: 'issue104RepertoireSwapAudit',
-        expect: { sameRank: true, sameEntry: true, originalRemoved: true, replacementCreated: true },
+        expect: {
+          sameRank: true,
+          sameEntry: true,
+          originalRemoved: true,
+          replacementCreated: true,
+        },
       },
     ],
   },
@@ -890,6 +895,224 @@ export const spellPreparationCases = [
   },
 ];
 
+export const deityGuidanceCases = [
+  {
+    name: 'deity-guidance-gm-window-to-cleric',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: true,
+    steps: [
+      {
+        session: 'gm',
+        operation: 'deityGuidanceTabAudit',
+        expect: {
+          allListed: true,
+          lastGroup: 'Other',
+          worldDeityUnderOther: true,
+          rarityControls: 0,
+          searchGroups: 'Core Gods',
+          searchShowsCoreGods: true,
+        },
+      },
+      {
+        session: 'gm',
+        operation: 'deityGuidanceExclusiveAudit',
+        expect: {
+          savedCoreGodsOnly: true,
+        },
+      },
+      {
+        session: 'player',
+        operation: 'deityStepAudit',
+        classSlug: 'cleric',
+        report: ['unknown', 'categories', 'onlyCoreGodsPickable', 'blockedShown'],
+        expect: {
+          isGM: false,
+          unknown: 0,
+          categories: 'covenant, deity, pantheon',
+          onlyCoreGodsPickable: true,
+          blockedShown: true,
+        },
+      },
+    ],
+  },
+  {
+    name: 'deity-guidance-champion-hidden',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: true,
+    steps: [
+      {
+        session: 'gm',
+        operation: 'configureDeityGuidance',
+        guidance: 'mixed',
+        expect: {
+          configured: true,
+        },
+      },
+      {
+        session: 'player',
+        operation: 'deityStepAudit',
+        classSlug: 'champion',
+        report: [
+          'unknown',
+          'categories',
+          'first',
+          'blockedShown',
+          'abadarShown',
+          'fromDisallowedBook',
+        ],
+        expect: {
+          isGM: false,
+          unknown: 0,
+          categories: 'covenant, deity, pantheon',
+          first: 'Shelyn',
+          blockedShown: false,
+          abadarShown: false,
+          fromDisallowedBook: 0,
+        },
+      },
+    ],
+  },
+  {
+    name: 'deity-guidance-wizard-feat',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: true,
+    steps: [
+      {
+        session: 'gm',
+        operation: 'configureDeityGuidance',
+        guidance: 'exclusive',
+        expect: {
+          configured: true,
+        },
+      },
+      {
+        session: 'player',
+        operation: 'deityFeatChoiceAudit',
+        report: ['unknown', 'categories', 'onlyCoreGodsPickable', 'blockedShown'],
+        expect: {
+          isGM: false,
+          unknown: 0,
+          categories: 'deity',
+          onlyCoreGodsPickable: true,
+          blockedShown: true,
+          listedAfterPick: true,
+          changeable: true,
+        },
+      },
+    ],
+  },
+  {
+    name: 'deity-guidance-planner-feat',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'configureDeityGuidance',
+        guidance: 'exclusive',
+        expect: {
+          configured: true,
+        },
+      },
+      {
+        session: 'player',
+        operation: 'deityPlannerChoiceAudit',
+        pick: 'Pharasma',
+        report: ['unknown', 'categories', 'onlyCoreGodsPickable', 'blockedShown'],
+        expect: {
+          isGM: false,
+          unknown: 0,
+          categories: 'deity',
+          onlyCoreGodsPickable: true,
+          blockedShown: true,
+          shownAfterPick: true,
+        },
+      },
+      {
+        session: 'gm',
+        operation: 'deityPlannerApplyAudit',
+        expect: { prompts: '', feat: true, deities: 'Pharasma' },
+      },
+    ],
+  },
+  {
+    name: 'deity-guidance-planner-sanctification',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'configureDeityGuidance',
+        guidance: 'exclusive',
+        expect: {
+          configured: true,
+        },
+      },
+      {
+        session: 'player',
+        operation: 'deityPlannerChoiceAudit',
+        pick: 'Abadar',
+        report: ['unknown', 'categories', 'onlyCoreGodsPickable', 'blockedShown'],
+        expect: {
+          isGM: false,
+          unknown: 0,
+          categories: 'deity',
+          onlyCoreGodsPickable: true,
+          blockedShown: true,
+          shownAfterPick: true,
+        },
+      },
+      {
+        session: 'gm',
+        operation: 'deityPlannerApplyAudit',
+        expect: { prompts: 'Mortal Herald Dedication', feat: true, deities: 'Abadar' },
+      },
+    ],
+  },
+  {
+    name: 'deity-guidance-planner-hidden',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'configureDeityGuidance',
+        guidance: 'mixed',
+        expect: {
+          configured: true,
+        },
+      },
+      {
+        session: 'player',
+        operation: 'deityPlannerChoiceAudit',
+        report: [
+          'unknown',
+          'categories',
+          'first',
+          'blockedShown',
+          'abadarShown',
+          'fromDisallowedBook',
+        ],
+        expect: {
+          isGM: false,
+          unknown: 0,
+          categories: 'deity',
+          first: 'Shelyn',
+          blockedShown: false,
+          abadarShown: false,
+          fromDisallowedBook: 0,
+        },
+      },
+    ],
+  },
+];
+
 export const fullCases = [
   ...smokeCases,
   ...creationCases,
@@ -898,4 +1121,5 @@ export const fullCases = [
   ...variantCases,
   ...spellPreparationCases,
   ...issueRegressionCases,
+  ...deityGuidanceCases,
 ];

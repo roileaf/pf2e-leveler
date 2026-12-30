@@ -18,7 +18,7 @@ const feat = (name) => packDocumentByName(FEATS, name);
 const feature = (name) => packDocumentByName(FEATURES, name);
 const spell = (name) => packDocumentByName(SPELLS, name);
 
-async function plannedFeat(name, choices = {}) {
+export async function plannedFeat(name, choices = {}) {
   const document = await feat(name);
   const { extractFeatSkillRules } = await import(`${SCRIPTS}/ui/level-planner/index.js`);
   return {
@@ -80,7 +80,7 @@ function isSystemPrompt(app) {
 }
 
 /** Applies one planned level for real, closing and reporting every choice PF2e still asks for. */
-async function applyLevel(data, planner, level) {
+export async function applyLevel(data, planner, level) {
   const actor = ownedActor(data);
   // Marked as applied, or the level-up hook would offer the levels below at the same time.
   await actor.update({ 'system.details.level.value': level - 1 }, { levelerPlanApplied: true });

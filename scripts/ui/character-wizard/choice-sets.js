@@ -949,7 +949,12 @@ export async function parseChoiceSets(wizard, rules, currentChoices = {}, source
     const normalizedRule = { ...rule, flag };
     if (isInternalFixedSkillRankChoiceSet(normalizedRule, allRules)) continue;
     const rollOptions = await buildChoiceSetRollOptions(wizard, allRules, currentChoices);
-    if (!matchesChoiceSetPredicate(normalizedRule.predicate, rollOptions)) continue;
+    if (normalizedRule.predicate) {
+      // PF2e tests the predicate before the choice is made, so the rule's own pick must not count.
+      const otherRules = allRules.map((entry) => (entry === rule ? null : entry));
+      const optionsBeforePick = await buildChoiceSetRollOptions(wizard, otherRules, currentChoices);
+      if (!matchesChoiceSetPredicate(normalizedRule.predicate, optionsBeforePick)) continue;
+    }
     const options = await resolveChoiceSetOptions(wizard, normalizedRule, currentChoices, sourceItem, rollOptions);
     if (options.length > 0) {
       const prompt = normalizedRule.prompt ? (game.i18n.has(normalizedRule.prompt) ? game.i18n.localize(normalizedRule.prompt) : normalizedRule.prompt) : normalizedRule.flag;
