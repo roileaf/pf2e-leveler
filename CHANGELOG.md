@@ -1,3 +1,20 @@
+## 3.13.12
+
+### Fixed
+
+- **Dedication spellcasting** - Spells, cantrips and the spellcasting entry of a multiclass dedication now follow the chosen patron, bloodline or eidolon. The cantrips are asked for once, prepared dedications get the right number of cantrip slots, and planned spells that leave the list when the patron changes are removed with a notice (#138)
+- **Breadth feats** - Arcane Breadth and the other Breadth feats now add their extra spell slots and repertoire spells (#138)
+- **Expert and Master spellcasting for Witch and Summoner** - Both can be selected again once the character meets the skill requirement (#138)
+- **Eldritch Archer and Summoner Dedication** - Eldritch Archer and similar feats get their own spellcasting entry, so the chosen cantrip is no longer lost. Summoner spellcasting now starts at Basic Summoner Spellcasting instead of at the dedication (#138)
+- **Character creation** - Animists get the lores, spells and vessel spell of their apparitions and can change the primary one, a kinetic gate no longer counts as a trained skill, and Multilingual gives two languages (#139)
+- **Creating a character again** - Running character creation on a character that already has the chosen items now warns that they would be added a second time (#139)
+- **Planner languages** - Players only see the language rarities they are allowed to pick (#139)
+- **Feats with a skill choice** - Marshal, Captivator, Guerrilla and similar feats ask which skill to raise and raise only that one (#140)
+- **Cantrip Expansion and signature spells** - Prepared casters get two more cantrip slots, spontaneous casters pick from their own list, and cantrips are no longer offered as signature spells (#140)
+- **Feats that only mention formulas** - Efficient Alchemy, Alter Admixture, Improvise Tool and similar feats no longer hand out formulas (#140)
+- **Multilingual and Order Explorer in the planner** - Multilingual asks for all its languages, and Order Explorer leaves out the druid's own order (#140)
+- **Levels applied twice** - Applying a level from the planner no longer asks to apply the same level again
+
 ## 3.13.11
 
 ### Fixed
