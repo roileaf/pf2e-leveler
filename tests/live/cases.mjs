@@ -1035,7 +1035,8 @@ export const deityGuidanceCases = [
       {
         session: 'gm',
         operation: 'deityPlannerApplyAudit',
-        expect: { prompts: '', feat: true, deities: 'Pharasma' },
+        stillListed: true,
+        expect: { prompts: '', feat: true, deities: 'Pharasma', stillListed: true },
       },
     ],
   },
@@ -1071,6 +1072,50 @@ export const deityGuidanceCases = [
         session: 'gm',
         operation: 'deityPlannerApplyAudit',
         expect: { prompts: 'Mortal Herald Dedication', feat: true, deities: 'Abadar' },
+      },
+    ],
+  },
+  {
+    name: 'deity-guidance-existing-planner',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'player',
+        operation: 'deityExistingPlannerAudit',
+        expect: {
+          isGM: false,
+          withoutDeity: true,
+          withPlannedDeity: false,
+          withoutAgain: true,
+          withOwnedDeity: false,
+          dedicationAsks: false,
+          dedicationTrainsDeitySkill: true,
+        },
+      },
+      {
+        session: 'gm',
+        operation: 'deityPlannerApplyAudit',
+        expect: { prompts: '', feat: true, deities: 'Torag' },
+      },
+    ],
+  },
+  {
+    name: 'deity-guidance-existing-wizard',
+    area: 'issues',
+    profiles: ['foundry14-pf2e', 'foundry14-pf2e-sf2e-anachronism'],
+    fixture: true,
+    steps: [
+      {
+        session: 'player',
+        operation: 'deityExistingWizardAudit',
+        expect: {
+          featBefore: true,
+          subclassBefore: true,
+          featAfter: false,
+          subclassAfter: false,
+        },
       },
     ],
   },

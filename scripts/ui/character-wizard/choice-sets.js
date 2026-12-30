@@ -10,6 +10,7 @@ import {
   NECROMANCER_WIDESPREAD_FASCINATION_UUID,
 } from '../../creation/class-handlers/necromancer.js';
 import { localize } from '../../utils/i18n.js';
+import { getExistingDeity } from '../../utils/existing-deity.js';
 import { evaluatePredicate } from '../../utils/predicate.js';
 import { slugify } from '../../utils/pf2e-api.js';
 import { normalizeSkillSlug } from '../../utils/skill-slugs.js';
@@ -942,6 +943,7 @@ export async function parseChoiceSets(wizard, rules, currentChoices = {}, source
     ...await buildSyntheticChoiceSetRules(wizard, rules ?? [], currentChoices, sourceItem),
   ];
   const sets = [];
+  const hasDeity = !!getExistingDeity(wizard, sourceItem);
   for (const [index, rule] of allRules.entries()) {
     if (rule.key !== 'ChoiceSet') continue;
     const flag = getChoiceSetFlag(rule, index);
@@ -953,6 +955,7 @@ export async function parseChoiceSets(wizard, rules, currentChoices = {}, source
       // PF2e tests the predicate before the choice is made, so the rule's own pick must not count.
       const otherRules = allRules.map((entry) => (entry === rule ? null : entry));
       const optionsBeforePick = await buildChoiceSetRollOptions(wizard, otherRules, currentChoices);
+      if (hasDeity) optionsBeforePick.deity ??= true;
       if (!matchesChoiceSetPredicate(normalizedRule.predicate, optionsBeforePick)) continue;
     }
     const options = await resolveChoiceSetOptions(wizard, normalizedRule, currentChoices, sourceItem, rollOptions);
@@ -1370,7 +1373,7 @@ export async function extractGrantedTrainedSkills(wizard, rules, currentChoices 
     .toLowerCase();
 
   if (/\byour deity'?s associated skill\b/.test(description)) {
-    const deitySkill = await resolveAssociatedDeitySkill(wizard, rules, currentChoices);
+    const deitySkill = await resolveAssociatedDeitySkill(wizard, rules, currentChoices, sourceItem);
     if (SKILLS.includes(deitySkill)) skills.add(deitySkill);
   }
 
@@ -1421,18 +1424,24 @@ function clauseDescribesSelectedSkillChoice(clause) {
   return /\b(?:your\s+choice\s+of|choice\s+of|chosen\s+skill|skill\s+you\s+chose)\b/u.test(normalized);
 }
 
-async function resolveAssociatedDeitySkill(wizard, rules, currentChoices = {}) {
+async function resolveAssociatedDeitySkill(wizard, rules, currentChoices = {}, sourceItem = null) {
+  const existingDeity = getExistingDeity(wizard, sourceItem);
+  if (existingDeity) return resolveDeitySkill(wizard, existingDeity);
+
   const deityChoiceRule = (rules ?? []).find((rule) => rule?.key === 'ChoiceSet' && isDeityChoiceRule(rule));
   const deityChoiceFlag = deityChoiceRule ? getChoiceSetFlag(deityChoiceRule) : null;
   const selectedDeityUuid = deityChoiceFlag ? currentChoices?.[deityChoiceFlag] : null;
 
   if (typeof selectedDeityUuid === 'string' && selectedDeityUuid !== '[object Object]') {
-    const deityItem = await resolveDocument(wizard, selectedDeityUuid);
-    const deitySkill = normalizeSkillSlug(deityItem?.system?.skill);
-    if (SKILLS.includes(deitySkill)) return deitySkill;
+    return resolveDeitySkill(wizard, { uuid: selectedDeityUuid });
   }
 
-  return normalizeSkillSlug(wizard?.data?.deity?.skill);
+  return null;
+}
+
+async function resolveDeitySkill(wizard, deity) {
+  const skill = deity.skill ?? deity.system?.skill ?? (await resolveDocument(wizard, deity.uuid))?.system?.skill;
+  return normalizeSkillSlug(skill);
 }
 
 function isDeityChoiceRule(rule) {

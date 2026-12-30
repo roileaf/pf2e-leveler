@@ -3,7 +3,7 @@ import { getChoicesForLevel, getSkillFeatRestriction, getSkillIncreaseChoiceSour
 import { ClassRegistry } from '../../classes/registry.js';
 import { format } from '../../utils/i18n.js';
 import { getRunicRepertoireIncrease } from '../../classes/runesmith.js';
-import { getLevelData } from '../../plan/plan-model.js';
+import { getAllPlannedFeats, getLevelData } from '../../plan/plan-model.js';
 import { findUnmetFeatPrerequisites } from '../../plan/plan-validator.js';
 import {
   buildFeatGrantRequirements,
@@ -21,6 +21,7 @@ import { annotateGuidanceBySlug, filterDisallowedForCurrentUser, GUIDANCE_STATUS
 import { extractFeatSkillRules } from './index.js';
 import { buildImportedInitialSkillSummary, getAvailableLanguages, shouldShowImportedInitialSkillButton } from './context.js';
 import { buildCustomSpellEntryOptions } from './spells.js';
+import { getExistingDeity } from '../../utils/existing-deity.js';
 import { evaluatePredicate } from '../../utils/predicate.js';
 import { getActiveSkillConfigEntry, getActiveSkillSlugs, isActiveSkillSlug, normalizeSkillSlug, SKILL_ALIASES } from '../../utils/skill-slugs.js';
 import { getCreationData } from '../../creation/creation-store.js';
@@ -987,11 +988,11 @@ async function buildPlannerFeatChoiceSets(planner, feat) {
   const rules = Array.isArray(source?.system?.rules) ? source.system.rules : [];
 
   if (sourceHasDeityAssociatedSkill(source)) {
-    const deitySkill = await resolvePlannerDeitySkill(planner, feat?.choices?.deity ?? null);
+    const deitySkill = await resolvePlannerDeitySkill(planner, feat, source);
     syncFeatDynamicSkillRules(feat, true, deitySkill);
   }
 
-  const wizard = createPlannerChoiceWizard(planner);
+  const wizard = createPlannerChoiceWizard(planner, feat);
   for (const option of getSkillRankRollOptions(planner, feat, rules)) wizard.rollOptions.add(option);
   const choiceSets = markSkillTrainingChoiceSets(await parseChoiceSets(wizard, rules, feat.choices ?? {}, source), rules);
   const fallbackSets = hasSkillFallbackText(source?.system?.description?.value ?? '')
@@ -1955,7 +1956,7 @@ export async function buildFeatGrantPreview(planner, feat) {
   const source = await fromUuid(feat.uuid).catch(() => null);
   if (!source) return { grantedItems: [], grantChoiceSets: [] };
 
-  const wizard = createPlannerChoiceWizard(planner);
+  const wizard = createPlannerChoiceWizard(planner, feat);
   const grantedItems = [];
   const grantChoiceSets = [];
   const seenGranted = new Set();
@@ -2111,7 +2112,7 @@ function isPlannerChoiceSetSatisfied(choiceSet, choices = {}, preselectedChoiceF
   return typeof value === 'string' && value.length > 0 && value !== '[object Object]';
 }
 
-function createPlannerChoiceWizard(planner) {
+function createPlannerChoiceWizard(planner, feat = null) {
   const primaryClass = resolvePlannerPrimaryClass(planner);
   const buildState = buildPlannerChoiceBuildState(planner);
   const rollOptions = buildPlannerChoiceRollOptions(buildState);
@@ -2122,7 +2123,7 @@ function createPlannerChoiceWizard(planner) {
     rollOptions,
     data: {
       class: primaryClass,
-      deity: planner.actor?.items?.find?.((item) => item.type === 'deity') ?? null,
+      deity: planner.actor?.items?.find?.((item) => item.type === 'deity') ?? findEarlierPlannedDeity(planner, feat),
       skills: collectPlannerSelectedSkills(planner),
       classFeatures: [...(buildState?.classFeatures ?? [])],
       feats: [...(buildState?.feats ?? [])],
@@ -2142,6 +2143,15 @@ function createPlannerChoiceWizard(planner) {
     },
   };
   return wizard;
+}
+
+function findEarlierPlannedDeity(planner, feat) {
+  if (!planner.plan?.levels) return null;
+  const uuid = getAllPlannedFeats(planner.plan, planner.selectedLevel - 1)
+    .filter((entry) => entry.uuid !== feat?.uuid)
+    .map((entry) => entry.choices?.deity)
+    .find(isItemUuid);
+  return uuid ? { uuid } : null;
 }
 
 function buildPlannerChoiceBuildState(planner) {
@@ -2493,8 +2503,7 @@ async function getGrantedPlannerSkillSlugs(planner, feat, source) {
   await collectFromItem(source);
 
   if (sourceHasDeityAssociatedSkill(source)) {
-    const deityUuid = feat?.choices?.deity ?? null;
-    const deitySkill = await resolvePlannerDeitySkill(planner, deityUuid);
+    const deitySkill = await resolvePlannerDeitySkill(planner, feat, source);
     syncFeatDynamicSkillRules(feat, true, deitySkill);
     const normalizedDeitySkill = normalizeSkillSlug(deitySkill);
     if (isActiveSkillSlug(normalizedDeitySkill)) skills.add(normalizedDeitySkill);
@@ -2540,7 +2549,12 @@ function matchesGrantPredicate(rule, planner, wizard = null) {
   return evaluatePredicate(rule.predicate, actorLevel, rollOptions);
 }
 
-async function resolvePlannerDeitySkill(planner, deityUuid) {
+async function resolvePlannerDeitySkill(planner, feat, source) {
+  const existingDeity = getExistingDeity(createPlannerChoiceWizard(planner, feat), source);
+  const ownedSkill = normalizeSkillSlug(existingDeity?.system?.skill);
+  if (ownedSkill) return ownedSkill;
+
+  const deityUuid = existingDeity?.uuid ?? feat?.choices?.deity;
   if (typeof deityUuid !== 'string' || deityUuid.length === 0) return null;
   const deities = await loadDeities(planner);
   return normalizeSkillSlug(deities.find((entry) => entry.uuid === deityUuid)?.skill);

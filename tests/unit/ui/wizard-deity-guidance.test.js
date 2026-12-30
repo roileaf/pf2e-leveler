@@ -198,6 +198,65 @@ describe('content guidance on the deity step', () => {
       expect(blocked(grantChoiceSets[0].options)).toEqual(['Abadar']);
     });
 
+    describe('when the character already has a deity', () => {
+      const owned = (overrides = {}) => ({ id: 'd', type: 'deity', name: 'Torag', uuid: 'Actor.a.Item.d', sourceId: uuid('Torag'), system: { skill: 'crafting' }, flags: {}, ...overrides });
+      const grantedBy = (id) => ({ flags: { pf2e: { grantedBy: { id } } } });
+      const ownedHerald = (overrides = {}) => ({ id: 'h', type: 'feat', name: herald.name, sourceId: herald.uuid, system: { rules: [] }, flags: {}, ...overrides });
+      const wizardFor = (items, deityPick = null) => {
+        const wizard = new CharacterWizard(createMockActor({ items }));
+        wizard._loadCompendium = async () => deities();
+        wizard.data.deity = deityPick;
+        return wizard;
+      };
+      const asks = async (wizard, choices = {}) => (await wizard._parseChoiceSets(herald.system.rules, choices, herald)).length > 0;
+
+      test('the wizard asks for no other one', async () => {
+        expect(await asks(wizardFor([]))).toBe(true);
+        expect(await asks(wizardFor([owned()]))).toBe(false);
+        expect(await asks(wizardFor([], { uuid: uuid('Torag'), name: 'Torag' }))).toBe(false);
+        expect(await asks(wizardFor([owned()]), { deity: uuid('Desna') })).toBe(false);
+      });
+
+      test('a deity that came from this very choice does not count', async () => {
+        const direct = [ownedHerald(), owned(grantedBy('h'))];
+        expect(await asks(wizardFor(direct), { deity: uuid('Torag') })).toBe(true);
+        // Recreating a character reads its deity back as if it was picked on the deity step.
+        expect(await asks(wizardFor(direct, { uuid: uuid('Torag'), name: 'Torag' }))).toBe(true);
+
+        const throughFeature = [ownedHerald(), { id: 'f', type: 'feat', sourceId: 'Compendium.pf2e.classfeatures.Item.f', ...grantedBy('h') }, owned(grantedBy('f'))];
+        expect(await asks(wizardFor(throughFeature))).toBe(true);
+        expect(await asks(wizardFor([ownedHerald({ sourceId: 'Compendium.pf2e.feats-srd.Item.other' }), owned(grantedBy('h'))]))).toBe(false);
+      });
+
+      test('the planner asks for no other one, also when the first is only planned', async () => {
+        const withActorDeity = openPlanner();
+        withActorDeity.actor.items = [owned()];
+        expect(await plannerChoiceSet(withActorDeity)).toBeFalsy();
+
+        const planned = openPlanner();
+        planned.selectedLevel = 12;
+        planned.plan.levels[12] = { ...planned.plan.levels[12], classFeats: planned.plan.levels[2].classFeats };
+        planned.plan.levels[2].classFeats = [];
+        expect(await plannerChoiceSet(planned)).toBeTruthy();
+        planned.plan.levels[2].classFeats = [{ uuid: 'Compendium.pf2e.feats-srd.Item.cleric', name: 'Cleric Dedication', level: 2, choices: { deity: uuid('Torag') } }];
+        expect(await plannerChoiceSet(planned)).toBeFalsy();
+        planned.plan.levels[2].classFeats = [];
+        planned.plan.levels[14] = { ...planned.plan.levels[14], classFeats: [{ uuid: 'Compendium.pf2e.feats-srd.Item.cleric', name: 'Later', level: 2, choices: { deity: uuid('Torag') } }] };
+        expect(await plannerChoiceSet(planned)).toBeTruthy();
+      });
+
+      test("a dedication trains the existing deity's skill, not that of an older pick", async () => {
+        const planner = openPlanner({ deity: uuid('Desna') });
+        planner.actor.items = [owned()];
+        planner._compendiumCache = { deities: deities().map((entry) => ({ ...entry, skill: entry.name === 'Desna' ? 'acrobatics' : 'crafting' })) };
+        global.fromUuid = jest.fn(async () => ({ ...herald, system: { ...herald.system, description: { value: "<p>You become trained in Religion and your deity's associated skill.</p>" } } }));
+
+        await plannerChoiceSet(planner);
+
+        expect(planner.plan.levels[2].classFeats[0].dynamicSkillRules.map((rule) => rule.skill)).toEqual(['crafting']);
+      });
+    });
+
     test('other choices are left alone', async () => {
       guidance = { [uuid('Abadar')]: 'disallowed', 'Compendium.x.y.Item.b': 'recommended' };
       const wizard = new CharacterWizard(createMockActor());

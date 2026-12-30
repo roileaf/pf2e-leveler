@@ -280,6 +280,91 @@ export async function deityPlannerApplyAudit(data) {
   return {
     prompts,
     feat: actor.items.some((item) => item.slug === 'mortal-herald-dedication'),
-    deities: list(actor.items.filter((item) => item.type === 'deity').map((item) => item.name)),
+    deities: ownedDeities(actor),
+    // Its own deity is no reason to stop showing the choice.
+    ...(data.stillListed && { stillListed: await asksForDeity(planner) }),
+  };
+}
+
+const ownedDeities = (actor) =>
+  list(actor.items.filter((item) => item.type === 'deity').map((item) => item.name));
+
+/** Whether the planner shows a deity choice, read once the selected level is fully rendered. */
+async function asksForDeity(planner) {
+  await planner._savePlanAndRender();
+  await planner.render(true);
+  const { uuid } = planner.plan.levels[planner.selectedLevel].classFeats[0];
+  await waitFor(
+    () => planner.element.querySelector(`.feat-slot [data-uuid="${uuid}"]`),
+    'Planned feat was not rendered',
+  );
+  return !!planner.element.querySelector(
+    '[data-action="openPlannedFeatChoicePicker"][data-flag="deity"]',
+  );
+}
+
+/** A feat may only ask for a deity while the character has none, planned or owned. */
+export async function deityExistingPlannerAudit(data) {
+  const actor = ownedActor(data);
+  const planner = await openPlannerFor(data);
+  const torag = (await deities()).find((deity) => deity.name === 'Torag');
+  const plan = (level, feat) => {
+    planner.plan.levels[level] = {
+      ...(planner.plan.levels[level] ?? {}),
+      classFeats: feat ? [feat] : [],
+    };
+  };
+
+  planner.selectedLevel = 12;
+  plan(12, await mortalHerald());
+  const withoutDeity = await asksForDeity(planner);
+  plan(2, await plannedFeat('Cleric Dedication', { deity: torag.uuid }));
+  const withPlannedDeity = await asksForDeity(planner);
+  plan(2, null);
+  const withoutAgain = await asksForDeity(planner);
+
+  await actor.createEmbeddedDocuments('Item', [torag.toObject()]);
+  const withOwnedDeity = await asksForDeity(planner);
+
+  planner.selectedLevel = 2;
+  plan(2, await plannedFeat('Cleric Dedication'));
+  const dedicationAsks = await asksForDeity(planner);
+  const trained = planner.plan.levels[2].classFeats[0].dynamicSkillRules ?? [];
+  const deitySkill = [torag.system.skill].flat()[0];
+  plan(2, null);
+  await planner._savePlanAndRender();
+  return {
+    isGM: game.user.isGM,
+    withoutDeity,
+    withPlannedDeity,
+    withoutAgain,
+    withOwnedDeity,
+    dedicationAsks,
+    dedicationTrainsDeitySkill: !!deitySkill && trained.some((rule) => rule.skill === deitySkill),
+  };
+}
+
+/** The same in the creation wizard, for a feat and for a subclass. */
+export async function deityExistingWizardAudit(data) {
+  const actor = ownedActor(data);
+  const wizard = await openWizardFor(data);
+  await selectClass(wizard, 'fighter');
+  wizard.data.classFeat = await mortalHerald();
+  const avenger = (await game.packs.get('pf2e.classfeatures').getDocuments({ name: 'Avenger' }))[0];
+  const asks = async () => {
+    await wizard._refreshAllFeatChoiceData();
+    const sets = await wizard._parseChoiceSets(avenger.system.rules, {}, avenger);
+    const has = (choiceSets) => choiceSets.some((choiceSet) => choiceSet.flag === 'deity');
+    return { feat: has(wizard.data.classFeat.choiceSets), subclass: has(sets) };
+  };
+  const before = await asks();
+  const torag = (await deities()).find((deity) => deity.name === 'Torag');
+  await actor.createEmbeddedDocuments('Item', [torag.toObject()]);
+  const after = await asks();
+  return {
+    featBefore: before.feat,
+    subclassBefore: before.subclass,
+    featAfter: after.feat,
+    subclassAfter: after.subclass,
   };
 }
