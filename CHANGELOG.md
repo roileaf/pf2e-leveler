@@ -1,3 +1,18 @@
+## 3.14.0
+
+### Added
+
+- **Deities in Content Guidance** - Configure Guidance has a Deities tab, grouped by pantheon or region like the system's compendium folders, with bulk actions for each group. World deities are included, and the search also matches group names. Suggested deities come first and disallowed ones are blocked or hidden, both on the Cleric and Champion deity step and in deity choices from feats, dedications and subclasses in the wizard and planner
+
+### Changed
+
+- **Disallowed sources now cover deities** - If you already disallow a source in Content Guidance, its deities are now blocked too. Mark single deities as allowed in the Deities tab to keep them available
+
+### Fixed
+
+- **Deity choices stay visible** - The deity choice of Mortal Herald, Avenger, Vindicator and similar options no longer disappears after picking, so you can see and change it. Sanctification choices that hid themselves the same way are fixed too
+- **Deity lists** - Pantheons, covenants and philosophies only show up where the rules allow them, and deities from additional compendiums are no longer listed twice
+
 ## 3.13.12
 
 ### Fixed
