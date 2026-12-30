@@ -15,7 +15,7 @@ import { computeBuildState, computeSkillPickerState, getAutomaticInitialSkillTra
 import { isCantripExpansionFeat } from '../../plan/spellbook-feats.js';
 import { isSkillChoiceFeat } from '../../feats/feat-filter.js';
 import { loadCompendium, loadCompendiumCategory, loadDeities, loadTaggedClassFeatures } from '../character-wizard/loaders.js';
-import { extractGrantedTrainedSkills, matchesChoiceSetPredicate, matchesSkillRankPredicate, normalizePf2eCompendiumUuid, parseChoiceSets } from '../character-wizard/choice-sets.js';
+import { applyDeityChoiceGuidance, extractGrantedTrainedSkills, matchesChoiceSetPredicate, matchesSkillRankPredicate, normalizePf2eCompendiumUuid, parseChoiceSets } from '../character-wizard/choice-sets.js';
 import { humanizeSkillLikeLabel, normalizeLoreSkillName, slugifyLoreSkillName } from '../character-wizard/skills-languages.js';
 import { annotateGuidanceBySlug, filterDisallowedForCurrentUser, GUIDANCE_STATUSES, resolveGuidanceStatus } from '../../access/content-guidance.js';
 import { extractFeatSkillRules } from './index.js';
@@ -1008,7 +1008,7 @@ async function buildPlannerFeatChoiceSets(planner, feat) {
   const availableChoiceSets = filterKnownDruidOrders(planner, feat, source, filterActorSelectedRepeatableFeatChoiceSets(planner, feat, source, combined));
   syncPlannerChoiceSetSkillRules(feat, [...availableChoiceSets, ...(feat?.grantChoiceSets ?? [])]);
 
-  return availableChoiceSets
+  return (await applyDeityChoiceGuidance(wizard, availableChoiceSets, feat.choices))
     .map((entry) => decoratePlannerChoiceSetForRender(planner, entry, feat))
     .filter((entry) => entry.choiceType === 'lore' || entry.options.length > 0);
 }
@@ -1859,6 +1859,7 @@ function choiceOptionToPickerItem(option) {
     slug: option.slug ?? (typeof option.value === 'string' && !isItemUuid(option.value) ? option.value : null),
     category,
     levelerChoiceValue: option.value ?? uuid,
+    ...(option.publicationTitle ? { publicationTitle: option.publicationTitle } : {}),
     system: {
       slug: option.slug ?? null,
       category,
@@ -2008,8 +2009,9 @@ async function collectGrantPreviewEntries({
       item,
       authoredOrFallbackChoiceSets,
     );
-    const choiceSets = dedupePlannerChoiceSets([...parsedChoiceSets, ...fallbackChoiceSets, ...dedicationChoiceSets, ...specialChoiceSets])
+    const pendingChoiceSets = dedupePlannerChoiceSets([...parsedChoiceSets, ...fallbackChoiceSets, ...dedicationChoiceSets, ...specialChoiceSets])
       .filter((choiceSet) => !isPlannerChoiceSetSatisfied(choiceSet, storedChoices, preselectedChoiceFlags));
+    const choiceSets = await applyDeityChoiceGuidance(wizard, pendingChoiceSets, storedChoices);
     for (const choiceSet of choiceSets) {
       if (grantChoiceSets.some((entry) => getChoiceSetSignature(entry) === getChoiceSetSignature(choiceSet))) continue;
       const choiceType = choiceSet.options.every((option) => isActiveSkillSlug(option.value)) ? 'skill' : 'item';

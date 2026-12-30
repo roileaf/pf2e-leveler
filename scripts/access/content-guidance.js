@@ -39,6 +39,7 @@ const DEFAULTABLE_CATEGORIES = new Set([
   'backgrounds',
   'classes',
   'classArchetypes',
+  'deities',
   'skills',
   'languages',
   'sources',
@@ -258,6 +259,16 @@ export function sortByGuidancePriority(items, fallback = null) {
     if (typeof fallback === 'function') return fallback(a, b);
     return 0;
   });
+}
+
+// Returns annotated copies, suggested deities first. A deity that is already selected is never hidden.
+export function applyGuidanceToDeities(deities) {
+  const annotated = annotateGuidance(deities.map((deity) => ({ ...deity })));
+  const visible = new Set(filterDisallowedForCurrentUser(annotated));
+  return sortByGuidancePriority(
+    annotated.filter((deity) => deity.selected === true || visible.has(deity)),
+    (a, b) => String(a.name ?? a.label).localeCompare(String(b.name ?? b.label)),
+  );
 }
 
 export function filterDisallowedForCurrentUser(items) {

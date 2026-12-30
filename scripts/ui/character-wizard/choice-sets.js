@@ -1,3 +1,4 @@
+import { applyGuidanceToDeities } from '../../access/content-guidance.js';
 import { SKILLS, SUBCLASS_TAGS } from '../../constants.js';
 import { getCompendiumKeysForCategory } from '../../compendiums/catalog.js';
 import { getClassSelectionData, getGrantedFeatChoiceValues } from '../../creation/creation-model.js';
@@ -272,7 +273,8 @@ export async function hydrateChoiceSets(wizard, choiceSets, currentChoices) {
     };
   }));
 
-  return hydratedChoiceSets.map((cs) => {
+  const guidedChoiceSets = await applyDeityChoiceGuidance(wizard, hydratedChoiceSets, currentChoices);
+  return guidedChoiceSets.map((cs) => {
     const options = hydrateChoiceSetOptions(wizard, cs, skillState, currentChoices);
     const selectedOption = findMatchingChoiceOption(options, currentChoices?.[cs.flag] ?? null);
     const isKineticImpulseChoice = isKineticistImpulseChoiceSetForWizard(wizard, cs);
@@ -911,6 +913,27 @@ export async function getPendingChoices(wizard) {
   }
 
   return choices;
+}
+
+// Options saved with a character carry no publication, so the source comes from the loaded deities.
+export async function applyDeityChoiceGuidance(wizard, choiceSets, currentChoices = {}) {
+  const isDeityChoiceSet = (choiceSet) => choiceSet.options?.length > 0
+    && choiceSet.options.every((option) => option?.type === 'deity');
+  if (!choiceSets.some(isDeityChoiceSet)) return choiceSets;
+
+  const publications = new Map((await wizard._loadDeities()).map((deity) => [deity.uuid, deity.publicationTitle]));
+  return choiceSets.map((choiceSet) => {
+    if (!isDeityChoiceSet(choiceSet)) return choiceSet;
+    const selected = findMatchingChoiceOption(choiceSet.options, currentChoices?.[choiceSet.flag]);
+    return {
+      ...choiceSet,
+      options: applyGuidanceToDeities(choiceSet.options.map((option) => ({
+        ...option,
+        selected: option === selected,
+        publicationTitle: publications.get(option.uuid) ?? null,
+      }))),
+    };
+  });
 }
 
 export async function parseChoiceSets(wizard, rules, currentChoices = {}, sourceItem = null) {
@@ -2636,27 +2659,24 @@ async function loadChoiceSetCandidates(wizard, choiceConfig) {
 
   const itemType = typeof choiceConfig.itemType === 'string' ? choiceConfig.itemType.toLowerCase() : null;
   const packKeys = getChoiceSetPackKeys(itemType, choiceConfig.filter ?? []);
-  const lists = [];
+  const candidates = [];
+  for (const key of packKeys) candidates.push(...await wizard._loadCompendium(key));
 
-  for (const key of packKeys) {
-    if (key === 'pf2e.deities') {
-      const deities = await wizard._loadDeities();
-      lists.push(deities.map((item) => ({
-        ...item,
-        type: 'deity',
-        category: 'deity',
-        traits: item.font ?? [],
-        otherTags: [],
-        level: 0,
-        slug: item.slug ?? null,
-      })));
-      continue;
-    }
+  const deityKeys = getCompendiumKeysForCategory('deities');
+  if (!packKeys.some((key) => deityKeys.includes(key))) return candidates;
 
-    lists.push(await wizard._loadCompendium(key));
-  }
-
-  return lists.flat();
+  // _loadDeities already covers every deity pack and the world's own deities.
+  const deities = await wizard._loadDeities();
+  return [
+    ...candidates.filter((item) => item.type !== 'deity'),
+    ...deities.map((item) => ({
+      ...item,
+      traits: item.font ?? [],
+      otherTags: [],
+      level: 0,
+      slug: item.slug ?? null,
+    })),
+  ];
 }
 
 function loadOwnedChoiceSetCandidates(wizard, choiceConfig) {

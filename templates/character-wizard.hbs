@@ -409,13 +409,16 @@
       {{/if}}
       <div class="wizard-item-grid wizard-item-grid--compact">
         {{#each this.options}}
-        <div class="wizard-item {{#if this.selected}}wizard-item--taken{{/if}}" data-name="{{this.label}} {{this.traits}}" data-rarity="{{this.rarity}}">
+        <div class="wizard-item {{#if this.selected}}wizard-item--taken{{/if}} {{#if this.isDisallowed}}wizard-item--disallowed{{/if}}" data-name="{{this.label}} {{this.traits}}" data-rarity="{{this.rarity}}">
           {{#if this.img}}
           <img src="{{this.img}}" alt="" class="wizard-item__img">
           {{/if}}
           <div class="wizard-item__info">
             <span class="wizard-item__name {{#unless this.uuid}}wizard-item__name--static{{/unless}}" {{#if this.uuid}}data-action="viewItem" data-uuid="{{this.uuid}}"{{/if}}>{{this.label}}</span>
             <div class="wizard-item__traits">
+              {{#if this.isRecommended}}<span class="tag tag--recommended tag--tiny"><i class="fa-solid fa-star"></i> {{localize "PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.BADGE_SUGGESTED"}}</span>{{/if}}
+              {{#if this.isNotRecommended}}<span class="tag tag--muted tag--tiny"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.BADGE_NOT_RECOMMENDED"}}</span>{{/if}}
+              {{#if this.isDisallowed}}<span class="tag tag--disallowed tag--tiny" data-tooltip="{{this.guidanceDisallowedTooltip}}"><i class="fa-solid fa-ban"></i> {{localize "PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.BADGE_DISALLOWED"}}</span>{{/if}}
               {{#each this.traits}}
               <span class="tag tag--muted tag--tiny" data-tooltip="{{titleCase this}}">{{this}}</span>
               {{/each}}
@@ -431,7 +434,7 @@
           {{else}}
             <button type="button"
               class="wizard-item__select"
-              data-action="selectSubclassChoice" data-target="{{../../target}}" data-flag="{{../flag}}" data-value="{{this.value}}" data-curriculum='{{json this.curriculum}}'>
+              data-action="selectSubclassChoice" data-target="{{../../target}}" data-flag="{{../flag}}" data-value="{{this.value}}" data-curriculum='{{json this.curriculum}}' {{#if this.guidanceSelectionBlocked}}disabled{{/if}} data-tooltip="{{#if this.isDisallowed}}{{this.guidanceSelectionTooltip}}{{/if}}">
               {{localize "PF2E_LEVELER.FEAT_PICKER.SELECT"}}
             </button>
           {{/if}}
@@ -479,13 +482,16 @@
       {{/if}}
       <div class="wizard-item-grid wizard-item-grid--compact">
         {{#each this.options}}
-        <div class="wizard-item {{#if this.selected}}wizard-item--taken{{/if}}" data-name="{{this.label}} {{this.traits}}" data-rarity="{{this.rarity}}">
+        <div class="wizard-item {{#if this.selected}}wizard-item--taken{{/if}} {{#if this.isDisallowed}}wizard-item--disallowed{{/if}}" data-name="{{this.label}} {{this.traits}}" data-rarity="{{this.rarity}}">
           {{#if this.img}}
           <img src="{{this.img}}" alt="" class="wizard-item__img">
           {{/if}}
           <div class="wizard-item__info">
             <span class="wizard-item__name {{#unless this.uuid}}wizard-item__name--static{{/unless}}" {{#if this.uuid}}data-action="viewItem" data-uuid="{{this.uuid}}"{{/if}}>{{this.label}}</span>
             <div class="wizard-item__traits">
+              {{#if this.isRecommended}}<span class="tag tag--recommended tag--tiny"><i class="fa-solid fa-star"></i> {{localize "PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.BADGE_SUGGESTED"}}</span>{{/if}}
+              {{#if this.isNotRecommended}}<span class="tag tag--muted tag--tiny"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.BADGE_NOT_RECOMMENDED"}}</span>{{/if}}
+              {{#if this.isDisallowed}}<span class="tag tag--disallowed tag--tiny" data-tooltip="{{this.guidanceDisallowedTooltip}}"><i class="fa-solid fa-ban"></i> {{localize "PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.BADGE_DISALLOWED"}}</span>{{/if}}
               {{#each this.traits}}
               <span class="tag tag--muted tag--tiny" data-tooltip="{{titleCase this}}">{{this}}</span>
               {{/each}}
@@ -501,7 +507,7 @@
           {{else}}
             <button type="button"
               class="wizard-item__select"
-              data-action="selectFeatChoice" data-slot="{{../../slot}}" data-target="{{../../target}}" data-flag="{{../flag}}" data-value="{{this.value}}" data-curriculum='{{json this.curriculum}}'>
+              data-action="selectFeatChoice" data-slot="{{../../slot}}" data-target="{{../../target}}" data-flag="{{../flag}}" data-value="{{this.value}}" data-curriculum='{{json this.curriculum}}' {{#if this.guidanceSelectionBlocked}}disabled{{/if}} data-tooltip="{{#if this.isDisallowed}}{{this.guidanceSelectionTooltip}}{{/if}}">
               {{localize "PF2E_LEVELER.FEAT_PICKER.SELECT"}}
             </button>
           {{/if}}
@@ -690,13 +696,16 @@
       {{/if}}
       <div class="wizard-item-grid wizard-item-grid--compact">
         {{#each this.options}}
-        <div class="wizard-item {{#if this.selected}}wizard-item--taken{{/if}}" data-name="{{this.label}} {{this.traits}}" data-rarity="{{this.rarity}}" data-type="{{this.type}}" data-category="{{this.category}}" data-is-ranged="{{#if this.isRanged}}true{{else}}false{{/if}}">
+        <div class="wizard-item {{#if this.selected}}wizard-item--taken{{/if}} {{#if this.isDisallowed}}wizard-item--disallowed{{/if}}" data-name="{{this.label}} {{this.traits}}" data-rarity="{{this.rarity}}" data-type="{{this.type}}" data-category="{{this.category}}" data-is-ranged="{{#if this.isRanged}}true{{else}}false{{/if}}">
           {{#if this.img}}
           <img src="{{this.img}}" alt="" class="wizard-item__img">
           {{/if}}
           <div class="wizard-item__info">
             <span class="wizard-item__name {{#unless this.uuid}}wizard-item__name--static{{/unless}}" {{#if this.uuid}}data-action="viewItem" data-uuid="{{this.uuid}}"{{/if}}>{{this.label}}</span>
             <div class="wizard-item__traits">
+              {{#if this.isRecommended}}<span class="tag tag--recommended tag--tiny"><i class="fa-solid fa-star"></i> {{localize "PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.BADGE_SUGGESTED"}}</span>{{/if}}
+              {{#if this.isNotRecommended}}<span class="tag tag--muted tag--tiny"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.BADGE_NOT_RECOMMENDED"}}</span>{{/if}}
+              {{#if this.isDisallowed}}<span class="tag tag--disallowed tag--tiny" data-tooltip="{{this.guidanceDisallowedTooltip}}"><i class="fa-solid fa-ban"></i> {{localize "PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.BADGE_DISALLOWED"}}</span>{{/if}}
               {{#each this.traits}}
               <span class="tag tag--muted tag--tiny" data-tooltip="{{titleCase this}}">{{this}}</span>
               {{/each}}
@@ -712,7 +721,7 @@
           {{else}}
             <button type="button"
               class="wizard-item__select"
-              data-action="selectFeatChoice" data-slot="{{../../slot}}" data-flag="{{../flag}}" data-value="{{this.value}}">
+              data-action="selectFeatChoice" data-slot="{{../../slot}}" data-flag="{{../flag}}" data-value="{{this.value}}" {{#if this.guidanceSelectionBlocked}}disabled{{/if}} data-tooltip="{{#if this.isDisallowed}}{{this.guidanceSelectionTooltip}}{{/if}}">
               {{localize "PF2E_LEVELER.FEAT_PICKER.SELECT"}}
             </button>
           {{/if}}
@@ -1201,17 +1210,20 @@
       </div>
       <div class="wizard-item-grid">
         {{#each items}}
-        <div class="wizard-item" data-name="{{this.name}}" data-font="{{this.font}}">
+        <div class="wizard-item {{#if this.isDisallowed}}wizard-item--disallowed{{/if}}" data-name="{{this.name}}" data-font="{{this.font}}">
           <img src="{{this.img}}" alt="" class="wizard-item__img">
           <div class="wizard-item__info">
             <span class="wizard-item__name" data-action="viewItem" data-uuid="{{this.uuid}}">{{this.name}}</span>
             <div class="wizard-item__traits">
+              {{#if this.isRecommended}}<span class="tag tag--recommended tag--tiny"><i class="fa-solid fa-star"></i> {{localize "PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.BADGE_SUGGESTED"}}</span>{{/if}}
+              {{#if this.isNotRecommended}}<span class="tag tag--muted tag--tiny"><i class="fa-solid fa-triangle-exclamation"></i> {{localize "PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.BADGE_NOT_RECOMMENDED"}}</span>{{/if}}
+              {{#if this.isDisallowed}}<span class="tag tag--disallowed tag--tiny" data-tooltip="{{this.guidanceDisallowedTooltip}}"><i class="fa-solid fa-ban"></i> {{localize "PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.BADGE_DISALLOWED"}}</span>{{/if}}
               {{#each this.font}}
               <span class="tag tag--muted tag--tiny">{{this}}</span>
               {{/each}}
             </div>
           </div>
-          <button type="button" class="wizard-item__select" data-action="selectItem" data-target="{{../handlerTarget}}" data-uuid="{{this.uuid}}">{{localize "PF2E_LEVELER.FEAT_PICKER.SELECT"}}</button>
+          <button type="button" class="wizard-item__select" data-action="selectItem" data-target="{{../handlerTarget}}" data-uuid="{{this.uuid}}" {{#if this.guidanceSelectionBlocked}}disabled{{/if}} data-tooltip="{{#if this.isDisallowed}}{{this.guidanceSelectionTooltip}}{{/if}}">{{localize "PF2E_LEVELER.FEAT_PICKER.SELECT"}}</button>
         </div>
         {{/each}}
       </div>

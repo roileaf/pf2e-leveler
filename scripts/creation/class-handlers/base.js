@@ -13,6 +13,12 @@ export class BaseClassHandler {
 
   async getStepContext(_stepId, _data, _wizard) { return null; }
 
+  // PF2e lets clerics and champions follow a deity, pantheon or covenant, but not a philosophy.
+  async _getDeityStepContext(wizard) {
+    const deities = await wizard._loadDeities();
+    return { items: deities.filter((deity) => deity.category !== 'philosophy') };
+  }
+
   shouldShowSubclassChoices(_data) { return (_data.subclass?.choiceSets?.length ?? 0) > 0; }
 
   needsSpellSelection(_data, _classDef) { return false; }

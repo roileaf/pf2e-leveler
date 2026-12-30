@@ -37,7 +37,7 @@ export class ChampionHandler extends BaseClassHandler {
 
   async getStepContext(stepId, data, wizard) {
     if (stepId === 'deity') {
-      return { items: await wizard._loadDeities() };
+      return this._getDeityStepContext(wizard);
     }
     if (stepId === 'sanctification') {
       const what = data.deity?.sanctification?.what ?? [];

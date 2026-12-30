@@ -30,7 +30,7 @@ import { activateCharacterWizardListeners } from './listeners.js';
 import { buildFlexiblePreparationOptions, buildSpellContext, getSanitizedCurriculumSelections, limitCurriculumSelections, resolveFocusSpells, resolveGrantedSpells, resolveSummaryCurriculumSpells, resolveSummaryFocusSpells } from './spells.js';
 import { loadCommanderTactics, loadCompendium, loadCompendiumCategory, loadAncestries, loadBackgrounds, loadClasses, loadDeities, loadExemplarIkons, loadHeritages, loadInventorArmorModifications, loadInventorArmorOptions, loadInventorWeaponModifications, loadInventorWeaponOptions, loadKineticImpulses, loadOptionalClassArchetypes, loadRawHeritages, loadSubclasses, loadSubclassesForClass, loadTaggedClassFeatures, loadThaumaturgeImplements, loadTheses, parseCurriculum, parseSpellUuidsFromDescription, parseVesselSpell, resolveClassSubclassTag } from './loaders.js';
 import { promptReviewRequest, isReviewFeatureActive, isApplyBlockedForActor } from '../../access/review-requests.js';
-import { annotateGuidance, annotateGuidanceBySlug, filterDisallowedForCurrentUser, sortByGuidancePriority } from '../../access/content-guidance.js';
+import { applyGuidanceToDeities, annotateGuidance, annotateGuidanceBySlug, filterDisallowedForCurrentUser, sortByGuidancePriority } from '../../access/content-guidance.js';
 import { filterPublicationsForCurrentUser } from '../../access/source-classification.js';
 import { bringApplicationToFront, getOpenApplications, isApplicationAbove, renderApplicationInFront, scheduleBringApplicationToFront } from '../shared/window-focus.js';
 import { resolveSpellcastingTradition } from '../../data/subclass-spells.js';
@@ -2313,6 +2313,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
         if (handlerCtx) {
           return {
             ...handlerCtx,
+            ...(this.stepId === 'deity' ? { items: applyGuidanceToDeities(handlerCtx.items) } : {}),
             data: handlerOwner?.data ?? this.data,
             handlerTarget: handlerOwner?.key ?? 'class',
           };

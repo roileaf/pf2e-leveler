@@ -26,6 +26,7 @@ const GUIDANCE_CATEGORIES = [
     labelKey: 'PF2E_LEVELER.SETTINGS.COMPENDIUM_CATEGORIES.CLASS_ARCHETYPES',
     matches: isClassArchetypeFeat,
   },
+  { key: 'deities', type: 'deity', includeWorldItems: true },
   { key: 'sources', type: null, labelKey: 'PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.SOURCES' },
   { key: 'skills', type: null },
   { key: 'languages', type: null },
@@ -38,6 +39,8 @@ const ALLOWLIST_BULK_GUIDANCE_STATES = ['allowed', ...BULK_GUIDANCE_STATES];
 const ORPHAN_ARCHETYPE_BULK_STATES = ['disallowed', 'default'];
 const VALID_BULK_GUIDANCE_STATES = new Set(ALLOWLIST_BULK_GUIDANCE_STATES);
 const ORPHAN_ARCHETYPE_NO_PREREQS_SCOPE = 'orphanArchetypeNoPrerequisites';
+const NO_FOLDER = '__none';
+const GROUPED_CATEGORIES = new Set(['heritages', 'deities']);
 const CATEGORY_DEFAULT_OPTIONS = [CATEGORY_DEFAULT_POLICIES.ALLOWED, CATEGORY_DEFAULT_POLICIES.DISALLOWED];
 const SOURCE_SCAN_CATEGORIES = [
   ['ancestries', (doc) => doc.type === 'ancestry'],
@@ -117,6 +120,7 @@ export class ContentGuidanceMenu extends HandlebarsApplicationMixin(ApplicationV
       img: item.img,
       ancestrySlug: item.ancestrySlug ?? null,
       ancestryLabel: item.ancestryLabel ?? null,
+      folderName: item.folderName ?? null,
       publicationTitle: item.publicationTitle ?? null,
       openable: typeof item.uuid === 'string' && item.uuid.startsWith('Compendium.'),
       rarity: item.rarity ?? 'common',
@@ -141,7 +145,7 @@ export class ContentGuidanceMenu extends HandlebarsApplicationMixin(ApplicationV
       primaryCategories: categories.filter((category) => category.key !== 'sources'),
       secondaryCategories: categories.filter((category) => category.key === 'sources'),
       items: displayItems,
-      useGridLayout: this.activeCategory !== 'heritages',
+      useGridLayout: !GROUPED_CATEGORIES.has(this.activeCategory),
       searchText: this.searchText,
       totalMarked,
       countLabel: game.i18n.format('PF2E_LEVELER.SETTINGS.CONTENT_GUIDANCE.COUNT', { count: totalMarked }),
@@ -170,7 +174,7 @@ export class ContentGuidanceMenu extends HandlebarsApplicationMixin(ApplicationV
       rarityBulkGroups: this._buildRarityBulkGroups(items),
       publicationGroupBulkGroups: this._buildPublicationGroupBulkGroups(items),
       specialBulkGroups: this._buildSpecialBulkGroups(items),
-      groupedItems: this.activeCategory === 'heritages' ? this._buildHeritageGroups(displayItems) : null,
+      groupedItems: this._buildItemGroups(displayItems),
     };
   }
 
@@ -217,28 +221,29 @@ export class ContentGuidanceMenu extends HandlebarsApplicationMixin(ApplicationV
     }
 
     const keys = getCompendiumKeysForCategory(catDef.compendiumCategory ?? catDef.key);
-    const items = [];
+    const docs = [];
     for (const key of keys) {
       const pack = game.packs.get(key);
       if (!pack) continue;
-      const docs = await pack.getDocuments().catch(() => []);
-      items.push(...docs
-        .filter((doc) => doc.type === catDef.type && (typeof catDef.matches !== 'function' || catDef.matches(doc)))
-        .map((doc) => ({
-          uuid: doc.uuid,
-          name: doc.name,
-          img: doc.img,
-          rarity: doc.system?.traits?.rarity ?? 'common',
-          level: doc.system?.level?.value ?? null,
-          ancestrySlug: doc.system?.ancestry?.slug ?? null,
-          publicationTitle: doc.system?.publication?.title ?? null,
-          slug: doc.slug ?? doc.system?.slug ?? null,
-          category: doc.system?.category ?? null,
-          traits: getTraitValues(doc),
-          hasPrerequisites: getPrerequisiteValues(doc).length > 0,
-        })),
-      );
+      docs.push(...await pack.getDocuments().catch(() => []));
     }
+    if (catDef.includeWorldItems) docs.push(...getAllWorldItems());
+    const items = docs
+      .filter((doc) => doc.type === catDef.type && (typeof catDef.matches !== 'function' || catDef.matches(doc)))
+      .map((doc) => ({
+        uuid: doc.uuid,
+        name: doc.name,
+        img: doc.img,
+        rarity: doc.system?.traits?.rarity ?? 'common',
+        level: doc.system?.level?.value ?? null,
+        ancestrySlug: doc.system?.ancestry?.slug ?? null,
+        folderName: doc.folder?.name ?? null,
+        publicationTitle: doc.system?.publication?.title ?? null,
+        slug: doc.slug ?? doc.system?.slug ?? null,
+        category: doc.system?.category ?? null,
+        traits: getTraitValues(doc),
+        hasPrerequisites: getPrerequisiteValues(doc).length > 0,
+      }));
 
     items.sort((a, b) => a.name.localeCompare(b.name));
     if (categoryKey === 'heritages') {
@@ -396,9 +401,19 @@ export class ContentGuidanceMenu extends HandlebarsApplicationMixin(ApplicationV
     const root = this.element;
     if (!root) return;
     const query = this.searchText.trim().toLowerCase();
-    root.querySelectorAll('.guidance-item').forEach((el) => {
+    let header = null;
+    let groupMatches = false;
+    root.querySelectorAll('.guidance-group__header, .guidance-item').forEach((el) => {
+      if (el.classList.contains('guidance-group__header')) {
+        header = el;
+        groupMatches = el.querySelector('span')?.textContent?.toLowerCase().includes(query) === true;
+        header.style.display = groupMatches ? '' : 'none';
+        return;
+      }
       const name = el.querySelector('.guidance-item__name')?.textContent?.toLowerCase() ?? '';
-      el.style.display = !query || name.includes(query) ? '' : 'none';
+      const visible = groupMatches || name.includes(query);
+      el.style.display = visible ? '' : 'none';
+      if (visible && header) header.style.display = '';
     });
   }
 
@@ -451,6 +466,7 @@ export class ContentGuidanceMenu extends HandlebarsApplicationMixin(ApplicationV
       const ancestrySlug = String(item.ancestrySlug ?? '').toLowerCase();
       return scopeValue === 'versatile' ? !ancestrySlug : ancestrySlug === scopeValue;
     }
+    if (scopeType === 'folder') return (item.folderName ?? NO_FOLDER) === scopeValue;
     if (scopeType === ORPHAN_ARCHETYPE_NO_PREREQS_SCOPE) {
       return isOrphanArchetypeNoPrerequisitesFeat(item) && this._matchesCurrentSearch(item);
     }
@@ -561,35 +577,33 @@ export class ContentGuidanceMenu extends HandlebarsApplicationMixin(ApplicationV
     return map;
   }
 
-  _buildHeritageGroups(items) {
+  _buildItemGroups(items) {
+    if (!GROUPED_CATEGORIES.has(this.activeCategory)) return null;
+    const describe = this.activeCategory === 'deities' ? describeFolderGroup : describeAncestryGroup;
     const groups = new Map();
     for (const item of items) {
-      const key = item.ancestrySlug ? `ancestry:${item.ancestrySlug}` : 'versatile';
-      const label = item.ancestrySlug
-        ? (item.ancestryLabel ?? humanizeSlug(item.ancestrySlug) ?? item.name)
-        : (game.i18n.localize('PF2E_LEVELER.CREATION.HERITAGE_GROUP_VERSATILE') || 'Versatile');
-      if (!groups.has(key)) {
-        groups.set(key, {
-          key,
+      const { label, scopeType, scopeValue, last = false } = describe(item);
+      if (!groups.has(scopeValue)) {
+        groups.set(scopeValue, {
+          key: `${scopeType}:${scopeValue}`,
           label,
+          last,
           items: [],
-          bulkScopeType: 'ancestry',
-          bulkScopeValue: item.ancestrySlug ? String(item.ancestrySlug).toLowerCase() : 'versatile',
+          bulkScopeType: scopeType,
+          bulkScopeValue: scopeValue,
           bulkActions: this._buildBulkActions(),
           bulkExclusiveActions: this._buildBulkExclusiveActions(),
-          bulkFreeArchetypeExclusiveActions: this._getActiveFreeArchetypeExclusiveActions(),
-          showFreeArchetypeExclusiveActions: this.activeCategory === 'classArchetypes',
         });
       }
-      groups.get(key).items.push(item);
+      groups.get(scopeValue).items.push(item);
     }
-    return [...groups.values()].sort((a, b) => a.label.localeCompare(b.label));
+    return [...groups.values()].sort((a, b) => Number(a.last) - Number(b.last) || a.label.localeCompare(b.label));
   }
 
   _buildRarityBulkGroups(items) {
-    // Sources are all rarity "common", so a rarity bulk control is noise there; the
-    // Bulk-by-Group control covers the sources tab instead.
-    if (this.activeCategory === 'sources') return [];
+    // Sources and deities have no rarity, so a rarity bulk control is noise there; the
+    // Bulk-by-Group and folder controls cover those tabs instead.
+    if (this.activeCategory === 'sources' || this.activeCategory === 'deities') return [];
     const raritySet = new Set(items.map((item) => String(item.rarity ?? 'common').toLowerCase()));
     const rarities = ['common', 'uncommon', 'rare', 'unique'].filter((rarity) => raritySet.has(rarity));
     return rarities.map((rarity) => ({
@@ -784,6 +798,27 @@ export class ContentGuidanceMenu extends HandlebarsApplicationMixin(ApplicationV
     if (container) container.scrollTop = this._pendingScrollTop;
     this._pendingScrollTop = null;
   }
+}
+
+function describeAncestryGroup(item) {
+  const slug = item.ancestrySlug;
+  return {
+    label: slug
+      ? (item.ancestryLabel ?? humanizeSlug(slug) ?? item.name)
+      : (game.i18n.localize('PF2E_LEVELER.CREATION.HERITAGE_GROUP_VERSATILE') || 'Versatile'),
+    scopeType: 'ancestry',
+    scopeValue: slug ? String(slug).toLowerCase() : 'versatile',
+  };
+}
+
+// PF2e sorts its deities into compendium folders such as "Core Gods" and "Dwarven Gods".
+function describeFolderGroup(item) {
+  return {
+    label: item.folderName ?? game.i18n.localize('PF2E_LEVELER.FEAT_PICKER.TYPE_OTHER'),
+    scopeType: 'folder',
+    scopeValue: item.folderName ?? NO_FOLDER,
+    last: !item.folderName,
+  };
 }
 
 function humanizeSlug(value) {

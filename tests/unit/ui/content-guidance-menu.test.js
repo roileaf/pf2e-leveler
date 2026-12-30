@@ -187,6 +187,7 @@ describe('ContentGuidanceMenu', () => {
       'backgrounds',
       'classes',
       'classArchetypes',
+      'deities',
       'skills',
       'languages',
     ]);
@@ -607,5 +608,82 @@ describe('ContentGuidanceMenu', () => {
     const items = [...document.querySelectorAll('.guidance-item')];
     expect(items[0].style.display).toBe('');
     expect(items[1].style.display).toBe('none');
+  });
+
+  describe('deities', () => {
+    const deity = (id, name, folder) => ({ uuid: id, name, img: null, type: 'deity', folder: folder ? { name: folder } : null, system: { publication: { title: 'Divine Mysteries' } } });
+    const originals = {};
+
+    beforeEach(() => {
+      originals.packs = game.packs;
+      originals.items = game.items;
+      const docs = [deity('desna', 'Desna', 'Core Gods'), deity('abadar', 'Abadar', 'Core Gods'), deity('razmir', 'Razmir', null), deity('torag', 'Angradd', 'Dwarven Gods')];
+      game.packs = new Map([['pf2e.deities', { collection: 'pf2e.deities', documentName: 'Item', metadata: { id: 'pf2e.deities', type: 'Item' }, getDocuments: async () => docs, index: docs }]]);
+      game.items = [deity('Item.homebrew', 'My God', null), { uuid: 'Item.sword', name: 'Sword', type: 'weapon', system: {} }];
+    });
+
+    afterEach(() => {
+      game.packs = originals.packs;
+      game.items = originals.items;
+    });
+
+    const openTab = async (draft = {}) => {
+      const menu = new ContentGuidanceMenu();
+      menu.activeCategory = 'deities';
+      menu._draft = draft;
+      return { menu, context: await menu._prepareContext() };
+    };
+
+    test('are grouped by compendium folder, those without one last, world deities included', async () => {
+      const { context } = await openTab();
+
+      expect(context.categories.map((entry) => entry.key)).toContain('deities');
+      expect(context.groupedItems.map((group) => [group.label, group.items.map((item) => item.name)])).toEqual([
+        ['Core Gods', ['Abadar', 'Desna']],
+        ['Dwarven Gods', ['Angradd']],
+        ['PF2E_LEVELER.FEAT_PICKER.TYPE_OTHER', ['My God', 'Razmir']],
+      ]);
+      expect(context.useGridLayout).toBe(false);
+      expect(context.rarityBulkGroups).toEqual([]);
+    });
+
+    test('a group is marked in one go', async () => {
+      const { menu, context } = await openTab();
+      const [core, , other] = context.groupedItems;
+      menu._applyBulkExclusive(core.bulkScopeType, core.bulkScopeValue, true);
+      menu._applyBulkGuidance(other.bulkScopeType, other.bulkScopeValue, 'disallowed');
+
+      expect(menu._draft).toEqual({
+        abadar: { exclusive: true },
+        desna: { exclusive: true },
+        razmir: 'disallowed',
+        'Item.homebrew': 'disallowed',
+      });
+    });
+  });
+
+  test('search matches group names and hides groups without a match', () => {
+    document.body.innerHTML = `
+      <input type="text" data-action="search-guidance">
+      <div class="guidance-group__header"><span>Core Gods</span><button>Exclusive</button></div>
+      <div class="guidance-item"><span class="guidance-item__name">Abadar</span></div>
+      <div class="guidance-item"><span class="guidance-item__name">Desna</span></div>
+      <div class="guidance-group__header"><span>Dwarven Gods</span><button>Exclusive</button></div>
+      <div class="guidance-item"><span class="guidance-item__name">Angradd</span></div>
+    `;
+    const menu = new ContentGuidanceMenu();
+    menu.element = document.body;
+    const shown = (query) => {
+      menu.searchText = query;
+      menu._applySearchFilterToList();
+      return [...document.querySelectorAll('.guidance-group__header span, .guidance-item__name')]
+        .filter((el) => el.parentElement.style.display !== 'none')
+        .map((el) => el.textContent);
+    };
+
+    expect(shown('desna')).toEqual(['Core Gods', 'Desna']);
+    expect(shown('core')).toEqual(['Core Gods', 'Abadar', 'Desna']);
+    expect(shown('exclusive')).toEqual([]);
+    expect(shown('')).toHaveLength(5);
   });
 });
