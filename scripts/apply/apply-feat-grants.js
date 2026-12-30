@@ -4,13 +4,16 @@ import {
   buildPlanFormulaProgressionRequirements,
   getAutomaticFeatGrantEntries,
   mergeFeatGrantEntries,
+  removeObsoleteFeatGrants,
 } from '../plan/feat-grants.js';
 import { getCompendiumKeysForCategory } from '../compendiums/catalog.js';
 import { loadPackEntries } from '../compendiums/pack-entries.js';
 import { ClassRegistry } from '../classes/registry.js';
 import { capitalize, slugify } from '../utils/pf2e-api.js';
 import { warn } from '../utils/logger.js';
-import { classUsesPhysicalSpellbook, ensureActorHasSpellbook } from '../utils/spellcasting-support.js';
+import { getCantripExpansionClass, isCantripExpansionFeat } from '../plan/spellbook-feats.js';
+import { findClassSpellcastingEntry } from '../utils/flexible-spellcasting.js';
+import { classUsesPhysicalSpellbook, ensureActorHasSpellbook, extractOwnSpellcasting } from '../utils/spellcasting-support.js';
 import { ensureArchetypeSpellcastingEntries } from './apply-spells.js';
 
 export async function applyFeatGrants(actor, plan, level) {
@@ -30,10 +33,10 @@ export async function applyFeatGrants(actor, plan, level) {
     }),
   ];
   const grants = mergeFeatGrantEntries(
-    levelData?.featGrants ?? [],
+    removeObsoleteFeatGrants(levelData?.featGrants, getLevelFeatEntries(levelData), requirements),
     getAutomaticFeatGrantEntries(requirements),
   );
-  return applyFeatGrantEntries(actor, grants, { archetypeEntries, levelData });
+  return applyFeatGrantEntries(actor, grants, { archetypeEntries, levelData, plan });
 }
 
 export async function applyFeatGrantEntries(actor, grants = [], context = {}) {
@@ -217,10 +220,82 @@ async function resolveSpellcastingEntry(actor, grant, context = {}) {
     if (created) return created;
   }
 
-  return items.find((item) =>
+  const ownSpellcasting = await getOwnSpellcasting(grant, context);
+  if (ownSpellcasting) return ensureOwnSpellcastingEntry(actor, grant, context, ownSpellcasting);
+
+  return findOwnClassEntry(actor, grant, context) ?? items.find((item) =>
     item?.type === 'spellcastingEntry'
-    && item?.system?.prepared?.value !== 'focus',
+    && item?.system?.prepared?.value !== 'focus'
+    && !/\bfont\b/iu.test(item.name ?? ''),
   ) ?? null;
+}
+
+async function getOwnSpellcasting(grant, context) {
+  const planned = getSourceFeatEntry(grant, context);
+  const feat = await resolveUuid(planned?.uuid ?? grant?.sourceFeatUuid);
+  return feat ? extractOwnSpellcasting(feat, planned?.choices) : null;
+}
+
+async function ensureOwnSpellcastingEntry(actor, grant, context, spellcasting) {
+  const entries = getActorItems(actor).filter((item) => item?.type === 'spellcastingEntry');
+  const existing = entries.find((item) => item.flags?.['pf2e-leveler']?.archetypeSpellcastingEntry === spellcasting.key);
+  if (existing) return existing;
+
+  const isShared = (entry) => spellcasting.sharedTraditions.includes(entry?.system?.tradition?.value);
+  const classEntry = findOwnClassEntry(actor, grant, context);
+  const shared = isShared(classEntry) ? classEntry : entries.find((entry) => isShared(entry) && castsFromSlots(entry));
+  if (shared) return shared;
+
+  const slots = spellcasting.cantripCount ?? grant.selections.length;
+  const [created] = await actor.createEmbeddedDocuments('Item', [{
+    name: spellcasting.name,
+    type: 'spellcastingEntry',
+    flags: { 'pf2e-leveler': { archetypeSpellcastingEntry: spellcasting.key } },
+    system: {
+      tradition: { value: await pickSharedTradition(grant.selections, spellcasting.traditions) },
+      prepared: { value: spellcasting.prepared },
+      ability: { value: pickHighestAbility(actor, spellcasting.abilities) },
+      proficiency: { value: 1 },
+      slots: { slot0: { max: slots, value: slots } },
+    },
+  }]);
+  return created ?? null;
+}
+
+function castsFromSlots(entry) {
+  if (['focus', 'innate'].includes(entry.system?.prepared?.value)) return false;
+  return Object.entries(entry.system?.slots ?? {}).some(([key, slot]) => key !== 'slot0' && Number(slot?.max) > 0);
+}
+
+/** The feat may leave the tradition open; the picked cantrips tell which one was meant. */
+async function pickSharedTradition(selections, traditions) {
+  const spells = (await Promise.all(selections.map(({ uuid }) => resolveUuid(uuid)))).filter(Boolean);
+  return traditions.find((tradition) => spells.every((spell) => spell.system?.traits?.traditions?.includes(tradition))) ?? traditions[0];
+}
+
+function pickHighestAbility(actor, abilities) {
+  const modifier = (ability) => Number(actor.system?.abilities?.[ability]?.mod ?? 0);
+  return [...abilities].sort((a, b) => modifier(b) - modifier(a))[0] ?? 'cha';
+}
+
+function findOwnClassEntry(actor, grant, context) {
+  const plan = context.plan ?? { classSlug: actor?.class?.slug };
+  const feat = getSourceFeatEntry(grant, context);
+  const isDualClassFeat = (context.levelData?.dualClassFeats ?? []).includes(feat);
+  const classDefs = isCantripExpansionFeat(feat)
+    ? [getCantripExpansionClass(plan, feat, isDualClassFeat)]
+    : [plan.classSlug, plan.dualClassSlug].map((slug) => ClassRegistry.get(slug));
+
+  for (const classDef of classDefs) {
+    if (!classDef?.spellcasting) continue;
+    const entry = findClassSpellcastingEntry(actor, {
+      classSlug: classDef.slug,
+      prepared: classDef.spellcasting.type,
+      name: classDef.name,
+    });
+    if (entry) return entry;
+  }
+  return null;
 }
 
 async function createGrantArchetypeSpellcastingEntry(actor, classSlug, grant) {

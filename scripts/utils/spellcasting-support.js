@@ -1,7 +1,9 @@
 import { ClassRegistry } from '../classes/registry.js';
-import { SPELLBOOK_CLASSES } from '../constants.js';
+import { SPELLBOOK_CLASSES, SUBCLASS_TAGS } from '../constants.js';
+import { resolveSpellcastingTradition } from '../data/subclass-spells.js';
 import { capitalize } from './pf2e-api.js';
 import { getCompendiumPacksForCategory } from '../system-support/profiles.js';
+import { inferSf2eSpellcastingTraditionFromItem, resolveSf2eSpellcastingTradition } from './sf2e-spellcasting.js';
 
 const NUMBER_WORDS = new Map([
   ['one', 1],
@@ -16,7 +18,30 @@ const NUMBER_WORDS = new Map([
   ['ten', 10],
 ]);
 
-export const FEAT_SPELLCASTING_METADATA_VERSION = 3;
+export const FEAT_SPELLCASTING_METADATA_VERSION = 4;
+
+// "Increase the spell slots you gain from wizard archetype feats by 1 for each spell rank other than your two
+// highest". The names don't mention the class, and a planned feat has no description to read it from.
+const BREADTH_FEATS = {
+  'apparition-magic': { classSlug: 'animist' },
+  'arcane-breadth': { classSlug: 'wizard' },
+  'bloodline-breadth': { classSlug: 'sorcerer', addsSpellsKnown: true },
+  'divine-breadth': { classSlug: 'cleric' },
+  'expanded-connection': { classSlug: 'mystic', addsSpellsKnown: true },
+  'mysterious-breadth': { classSlug: 'oracle', addsSpellsKnown: true },
+  'occult-breadth': { classSlug: 'bard', addsSpellsKnown: true },
+  'parallel-computing': { classSlug: 'technomancer', addsSpellsKnown: true },
+  'patrons-breadth': { classSlug: 'witch' },
+  'primal-breadth': { classSlug: 'druid' },
+  'quantum-breadth': { classSlug: 'witchwarper', addsSpellsKnown: true },
+};
+
+// These dedications grant no spells: the Basic Spellcasting feat brings the cantrips too.
+const CLASSES_CASTING_FROM_BASIC_FEAT = new Set(['summoner']);
+
+export function isSpellTradition(value) {
+  return /^(?:arcane|divine|occult|primal)$/.test(value);
+}
 
 export function classUsesPhysicalSpellbook(classSlug) {
   const normalized = String(classSlug ?? '').trim().toLowerCase();
@@ -74,7 +99,8 @@ function resolveMetadataClassSlug(feat, description) {
 // from the name. Whole words only: a witchwarper feat is not a witch feat.
 function findClassSlugsInName(feat) {
   const name = `${String(feat?.name ?? '')} ${String(feat?.slug ?? '')}`.toLowerCase();
-  return getSpellcastingClassSlugs().filter((classSlug) => new RegExp(`\\b${classSlug}\\b`).test(name));
+  const breadthClass = BREADTH_FEATS[feat?.slug]?.classSlug;
+  return getSpellcastingClassSlugs().filter((classSlug) => classSlug === breadthClass || new RegExp(`\\b${classSlug}\\b`).test(name));
 }
 
 function parseCantripGrant(description) {
@@ -101,6 +127,18 @@ function parseCantripGrant(description) {
   }
 
   return null;
+}
+
+// "a spell repertoire with two common cantrips", "one standard psi cantrip"
+function parseCantripsKnown(description) {
+  const match = String(description ?? '').match(/\b(\w+)\s+(?:(?:common|standard|psi|arcane|divine|occult|primal)\s+)*cantrips?\b/i);
+  return parseCountToken(match?.[1]);
+}
+
+// A witch dedication learns two cantrips but prepares one; a wizard dedication learns four and prepares two.
+function parsePreparedCantrips(description) {
+  const match = String(description ?? '').match(/\bprepare (\w+) (?:common )?cantrips?\b/i);
+  return parseCountToken(match?.[1]);
 }
 
 function ordinalToRank(token) {
@@ -153,8 +191,11 @@ function parseRankSpellGrants(description) {
 
 // "Each time you gain a spell slot of a new rank from the wizard archetype, add two common spells of that rank..."
 function parseSpellsPerNewSlotRank(description) {
-  const match = String(description ?? '').match(/spell slot of a new (?:rank|level)\b[^.]*?\badd (\w+) (?:common )?spells?\b/i);
-  return parseCountToken(match?.[1]) ?? null;
+  const match = String(description ?? '').match(/spell slot of a new (?:rank|level)\b[^.]*?\badd (\w+) (common )?spells?\b/i);
+  return {
+    spellsPerNewSlotRank: parseCountToken(match?.[1]) ?? null,
+    newSlotRankRarity: match?.[2] ? 'common' : null,
+  };
 }
 
 function buildLockedRarities(selectedRarity) {
@@ -176,7 +217,9 @@ export function extractFeatSpellcastingMetadata(feat) {
   const explicitCantripGrant = parseCantripGrant(description);
   const explicitRankGrants = parseRankSpellGrants(description);
   const firstRankGrantTradition = explicitRankGrants.find((grant) => grant.tradition)?.tradition ?? null;
-  const tradition = explicitCantripGrant?.tradition ?? firstRankGrantTradition ?? classDef.spellcasting.tradition ?? 'arcane';
+  // Null when the tradition depends on a patron, bloodline or similar: see resolveDedicationTraditions.
+  const tradition = explicitCantripGrant?.tradition ?? firstRankGrantTradition ?? getFixedTradition(classDef);
+  const cantripSelectionCount = explicitCantripGrant?.count ?? parseCantripsKnown(description) ?? 2;
   const prepared = /\bprepare\b/i.test(description)
     ? 'prepared'
     : (classDef.spellcasting.type ?? 'prepared');
@@ -202,16 +245,141 @@ export function extractFeatSpellcastingMetadata(feat) {
     tradition,
     prepared,
     ability,
-    cantripCount: Number(explicitCantripGrant?.count ?? 2),
-    cantripSelectionCount: Number(explicitCantripGrant?.count ?? 2),
+    cantripCount: parsePreparedCantrips(description) ?? cantripSelectionCount,
+    cantripSelectionCount,
     rankSelectionCounts,
     rankRaritySelections,
     rankLockedRarities,
     selectedRarities: selectedRarity ? [selectedRarity] : null,
     lockedRarities: buildLockedRarities(selectedRarity),
     requiresSpellbook,
-    spellsPerNewSlotRank: parseSpellsPerNewSlotRank(description),
+    ...parseSpellsPerNewSlotRank(description),
   };
+}
+
+const TRADITIONS = ['arcane', 'divine', 'occult', 'primal'];
+const TRADITION_SKILLS = { arcana: 'arcane', religion: 'divine', occultism: 'occult', nature: 'primal' };
+const SPELLCASTING_ABILITIES = { intelligence: 'int', wisdom: 'wis', charisma: 'cha' };
+
+/**
+ * Spellcasting a feat teaches outside any class: "You gain a spell repertoire with one cantrip of your choice,
+ * from a tradition of your choice... Your key spellcasting attribute for these spells is Charisma."
+ */
+export function extractOwnSpellcasting(feat, choices = {}) {
+  const description = normalizeSpellcastingDescription(getAuthoredDescription(feat));
+  const abilityText = description.match(/\bkey spellcasting (?:attribute|ability)\b([^.]*)/i)?.[1].toLowerCase();
+  if (!abilityText || !/\bCast a Spell activity|\bspell repertoire\b/i.test(description)) return null;
+  if (/\binnate\b/i.test(description) || resolveMetadataClassSlug(feat, description)) return null;
+
+  const named = TRADITIONS.filter((tradition) => new RegExp(`\\b${tradition}\\b`, 'i').test(description));
+  const chosen = Object.values(choices).map((value) => TRADITION_SKILLS[value?.skill ?? value]).find((tradition) => named.includes(tradition));
+  const sharedList = description.match(/\bif you (?:don['’]t )?already cast (?:([a-z ]+?) )?spells from spell slots\b/i);
+  const isRepertoire = /\bspell repertoire\b/i.test(description);
+
+  return {
+    key: String(feat.system?.slug ?? feat.slug ?? feat.name).toLowerCase().replace(/-dedication$/, ''),
+    name: `${feat.name} Spells`,
+    traditions: chosen ? [chosen] : (named.length > 0 ? named : TRADITIONS),
+    abilities: Object.keys(SPELLCASTING_ABILITIES).filter((name) => abilityText.includes(name)).map((name) => SPELLCASTING_ABILITIES[name]),
+    prepared: isRepertoire ? 'spontaneous' : 'prepared',
+    cantripCount: (isRepertoire ? null : parsePreparedCantrips(description)) ?? parseCantripsKnown(description),
+    // Someone who already casts such spells from slots adds the cantrip to those instead.
+    sharedTraditions: sharedList ? TRADITIONS.filter((tradition) => !sharedList[1] || sharedList[1].toLowerCase().includes(tradition)) : [],
+  };
+}
+
+function getFixedTradition(classDef) {
+  const tradition = classDef?.spellcasting?.tradition;
+  return isSpellTradition(tradition) ? tradition : null;
+}
+
+function getFeatTraits(feat) {
+  return (feat?.system?.traits?.value ?? []).map((trait) => String(trait).toLowerCase());
+}
+
+/** The planner lists the cantrips of these feats in the dedication's own spell section. */
+export function hasDedicationSpellSection(feat) {
+  const record = normalizeSpellcastingFeatRecord(feat);
+  return !!record.spellcastingMetadata && startsDedicationSpellcasting(record, record.spellcastingMetadata.classSlug);
+}
+
+function startsDedicationSpellcasting(feat, classSlug) {
+  return CLASSES_CASTING_FROM_BASIC_FEAT.has(classSlug)
+    ? isSpellcastingFeat(feat, 'basic')
+    : getFeatTraits(feat).includes('dedication');
+}
+
+function isSpellcastingFeat(feat, step) {
+  const nameAndSlug = `${feat?.name ?? ''} ${feat?.slug ?? ''}`.toLowerCase();
+  return nameAndSlug.includes(step) && nameAndSlug.includes('spellcasting');
+}
+
+/**
+ * Traditions of the dedications whose spell list follows a chosen patron, bloodline, eidolon, etc.
+ * Only the chosen feature knows its tradition, and in a plan it is just a uuid, hence async.
+ * @returns {Promise<Map<string, string>>} class slug -> tradition, without the ones not chosen yet
+ */
+export async function resolveDedicationTraditions(actor, feats) {
+  const traditions = new Map();
+  for (const feat of (feats ?? []).map(normalizeSpellcastingFeatRecord)) {
+    const classSlug = feat.spellcastingMetadata?.classSlug;
+    const classDef = ClassRegistry.get(classSlug);
+    if (!classDef?.spellcasting || getFixedTradition(classDef) || traditions.has(classSlug)) continue;
+    if (!getFeatTraits(feat).includes('dedication')) continue;
+
+    const tradition = resolveSf2eSpellcastingTradition(actor, classDef.spellcasting.tradition)
+      ?? await resolveChosenSubclassTradition(actor, feat, classDef);
+    if (tradition) traditions.set(classSlug, tradition);
+  }
+  return traditions;
+}
+
+async function resolveChosenSubclassTradition(actor, feat, classDef) {
+  const featChoices = { ...(feat.choices ?? {}), ...getRulesSelections(feat) };
+  const subclass = await findChosenSubclass(actor, featChoices, SUBCLASS_TAGS[classDef.slug]);
+  if (!subclass) return null;
+
+  const choices = { ...featChoices, ...getRulesSelections(subclass) };
+  return resolveSpellcastingTradition(classDef.spellcasting.tradition, {
+    slug: subclass.system?.slug ?? subclass.slug,
+    tradition: readSubclassTradition(subclass, choices),
+    choices,
+  }, null);
+}
+
+async function findChosenSubclass(actor, choices, tag) {
+  if (!tag) return null;
+  const isSubclass = (item) => (item?.system?.traits?.otherTags ?? []).includes(tag);
+  const owned = actor?.items?.find?.(isSubclass);
+  if (owned) return owned;
+
+  for (const value of Object.values(choices)) {
+    const uuid = typeof value === 'string' ? value : value?.uuid;
+    if (!uuid?.includes('.')) continue;
+    const document = await fromUuid(uuid).catch(() => null);
+    if (isSubclass(document)) return document;
+  }
+  return null;
+}
+
+function getRulesSelections(item) {
+  return { ...(item?.flags?.pf2e?.rulesSelections ?? {}), ...(item?.flags?.system?.rulesSelections ?? {}) };
+}
+
+function readSubclassTradition(item, choices) {
+  const chosen = Object.values(choices).map((value) => value?.tradition).find(isSpellTradition);
+  if (chosen) return chosen;
+
+  const rule = (item.system?.rules ?? []).find((entry) =>
+    entry?.key === 'ActiveEffectLike'
+    && /proficiencies\.aliases|\.tradition$/.test(entry.path)
+    && isSpellTradition(entry.value));
+  if (rule) return rule.value;
+
+  const description = normalizeSpellcastingDescription(item.system?.description?.value);
+  return inferSf2eSpellcastingTraditionFromItem(item)
+    ?? description.match(/\b(?:tradition|spell list)\s*:?\s+(arcane|divine|occult|primal)\b/i)?.[1].toLowerCase()
+    ?? null;
 }
 
 export function normalizeSpellcastingFeatRecord(feat) {
@@ -263,12 +431,16 @@ function getFirstFeatSelectionLevel(feats) {
   return levels.length > 0 ? Math.min(...levels) : null;
 }
 
+function getFeatsTakenBy(feats, level) {
+  return feats.filter((feat) => (getSpellcastingFeatLevel(feat) ?? 0) <= level);
+}
+
 function getDedicationSpellcastingSlotRanks(feats, level) {
   // Feats not yet taken grant nothing, so taking Basic Spellcasting late adds every rank it has caught up on.
-  const namesAndSlugs = feats.filter((feat) => (getSpellcastingFeatLevel(feat) ?? 0) <= level).map((feat) => `${String(feat?.name ?? '').toLowerCase()} ${String(feat?.slug ?? '').toLowerCase()}`);
-  const hasBasic = namesAndSlugs.some((value) => value.includes('basic') && value.includes('spellcasting'));
-  const hasExpert = namesAndSlugs.some((value) => value.includes('expert') && value.includes('spellcasting'));
-  const hasMaster = namesAndSlugs.some((value) => value.includes('master') && value.includes('spellcasting'));
+  const taken = getFeatsTakenBy(feats, level);
+  const hasBasic = taken.some((feat) => isSpellcastingFeat(feat, 'basic'));
+  const hasExpert = taken.some((feat) => isSpellcastingFeat(feat, 'expert'));
+  const hasMaster = taken.some((feat) => isSpellcastingFeat(feat, 'master'));
 
   const ranks = [];
   if (hasBasic) {
@@ -295,6 +467,24 @@ function getNewDedicationSpellcastingSlotRanks(feats, level) {
   return [...current].filter((rank) => !previous.has(rank)).sort((a, b) => a - b);
 }
 
+function getBreadthRanks(feats, level, isBreadthFeat = (feat) => !!BREADTH_FEATS[feat.slug]) {
+  if (!getFeatsTakenBy(feats, level).some(isBreadthFeat)) return [];
+  return getDedicationSpellcastingSlotRanks(feats, level).slice(0, -2);
+}
+
+function getDedicationSlotCounts(feats, level) {
+  const counts = Object.fromEntries(getDedicationSpellcastingSlotRanks(feats, level).map((rank) => [rank, 1]));
+  for (const rank of getBreadthRanks(feats, level)) counts[rank] += 1;
+  return counts;
+}
+
+// Repertoires grow with the slots, both when the feat is taken and when a new rank frees up a lower one.
+function getNewBreadthSpellRanks(feats, level) {
+  const addsSpellsKnown = (feat) => BREADTH_FEATS[feat.slug]?.addsSpellsKnown === true;
+  const previous = getBreadthRanks(feats, level - 1, addsSpellsKnown);
+  return getBreadthRanks(feats, level, addsSpellsKnown).filter((rank) => !previous.includes(rank));
+}
+
 export function collectArchetypeSpellcastingConfigs(feats, level, options = {}) {
   const normalizedFeats = (feats ?? []).map(normalizeSpellcastingFeatRecord);
   if (normalizedFeats.length === 0) return [];
@@ -306,8 +496,7 @@ export function collectArchetypeSpellcastingConfigs(feats, level, options = {}) 
     const traits = (dedication.system?.traits?.value ?? []).map((trait) => String(trait).toLowerCase());
     if (!traits.includes('dedication')) continue;
 
-    const metadata = dedication.spellcastingMetadata ?? null;
-    const classSlug = metadata?.classSlug ?? traits.find((trait) => {
+    const classSlug = dedication.spellcastingMetadata?.classSlug ?? traits.find((trait) => {
       const classDef = ClassRegistry.get(trait);
       return !!classDef?.spellcasting;
     });
@@ -319,27 +508,38 @@ export function collectArchetypeSpellcastingConfigs(feats, level, options = {}) 
     const classRelatedFeats = normalizedFeats.filter((feat) =>
       (feat.system?.traits?.value ?? []).map((trait) => String(trait).toLowerCase()).includes(classSlug),
     );
-    const dedicationLevel = getFirstFeatSelectionLevel(classRelatedFeats.filter((feat) =>
-      (feat.system?.traits?.value ?? []).map((trait) => String(trait).toLowerCase()).includes('dedication'),
-    ));
+    const startingFeats = classRelatedFeats.filter((feat) => startsDedicationSpellcasting(feat, classSlug));
+    if (startingFeats.length === 0) continue;
+    const metadata = (startingFeats.includes(dedication) ? dedication : startingFeats[0]).spellcastingMetadata ?? null;
+    const dedicationLevel = getFirstFeatSelectionLevel(startingFeats);
+
+    const newSlotRanks = getNewDedicationSpellcastingSlotRanks(classRelatedFeats, level);
+    const newRankRarity = classRelatedFeats.map((feat) => feat.spellcastingMetadata?.newSlotRankRarity).find(Boolean);
 
     configs.push({
       classSlug,
       entryType: `archetype:${classSlug}`,
       name: metadata?.name ?? `${capitalize(classSlug)} Dedication Spells`,
-      tradition: metadata?.tradition ?? options.resolveTradition?.(classDef, classSlug) ?? classDef.spellcasting.tradition ?? 'arcane',
+      tradition: metadata?.tradition ?? getFixedTradition(classDef) ?? options.traditions?.get(classSlug) ?? 'any',
       prepared: metadata?.prepared ?? classDef.spellcasting.type,
       ability: metadata?.ability ?? options.resolveAbility?.(classDef, classSlug) ?? (classDef.keyAbility?.length === 1 ? classDef.keyAbility[0] : null),
       cantripCount: Number(metadata?.cantripCount ?? 2),
+      cantripSelectionTotal: Number(metadata?.cantripSelectionCount ?? 2),
       cantripSelectionCount: dedicationLevel === level ? Number(metadata?.cantripSelectionCount ?? metadata?.cantripCount ?? 2) : 0,
       rankSelectionCounts: buildRankSelectionCounts(metadata, level, dedicationLevel, classRelatedFeats, getSpellsPerNewSlotRank(classRelatedFeats)),
-      rankRaritySelections: dedicationLevel === level ? { ...(metadata?.rankRaritySelections ?? {}) } : {},
-      rankLockedRarities: dedicationLevel === level ? { ...(metadata?.rankLockedRarities ?? {}) } : {},
+      rankRaritySelections: {
+        ...(newRankRarity ? Object.fromEntries(newSlotRanks.map((rank) => [rank, [newRankRarity]])) : {}),
+        ...(dedicationLevel === level ? metadata?.rankRaritySelections : {}),
+      },
+      rankLockedRarities: {
+        ...(newRankRarity ? Object.fromEntries(newSlotRanks.map((rank) => [rank, buildLockedRarities(newRankRarity)])) : {}),
+        ...(dedicationLevel === level ? metadata?.rankLockedRarities : {}),
+      },
       selectedRarities: metadata?.selectedRarities ?? null,
       lockedRarities: metadata?.lockedRarities ?? null,
       requiresSpellbook: metadata?.requiresSpellbook === true,
-      totalSlotRanks: getDedicationSpellcastingSlotRanks(classRelatedFeats, level),
-      slotRanks: getNewDedicationSpellcastingSlotRanks(classRelatedFeats, level),
+      slotCounts: getDedicationSlotCounts(classRelatedFeats, level),
+      slotRanks: newSlotRanks,
     });
     seen.add(classSlug);
   }
@@ -366,6 +566,10 @@ function buildRankSelectionCounts(metadata, level, dedicationLevel, feats, spell
 
   for (const rank of getNewDedicationSpellcastingSlotRanks(feats, level)) {
     counts[rank] = (counts[rank] ?? 0) + spellsPerNewSlotRank;
+  }
+
+  for (const rank of getNewBreadthSpellRanks(feats, level)) {
+    counts[rank] = (counts[rank] ?? 0) + 1;
   }
 
   return counts;

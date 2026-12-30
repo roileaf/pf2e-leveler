@@ -5,8 +5,10 @@ import { createCreationData, getClassSelectionData, normalizeCreationData, setAn
 import { buildFeatGrantRequirements, getFeatGrantCompletion, getFeatGrantSelections } from '../../plan/feat-grants.js';
 import { getCreationData, saveCreationData, exportCreationData, importCreationData } from '../../creation/creation-store.js';
 import { applyCreation } from '../../creation/apply-creation.js';
+import { findExistingCreationItems } from '../../creation/existing-creation-items.js';
 import { localize } from '../../utils/i18n.js';
 import { error } from '../../utils/logger.js';
+import { getChoiceSetFlag } from '../../utils/choice-rule-selection.js';
 import { evaluatePredicate } from '../../utils/predicate.js';
 import { getBuildStateAncestryFeatTraits } from '../../utils/ancestry-feat-traits.js';
 import { registerHandlebarsHelpers } from '../../hooks/lifecycle.js';
@@ -20,7 +22,7 @@ import { captureScrollState, restoreScrollState } from '../shared/scroll-state.j
 import { getCompendiumKeysForCategory } from '../../compendiums/catalog.js';
 import { getAllowedRaritiesForCurrentUser } from '../../access/player-content.js';
 import { createMixedAncestryHeritage, getMixedAncestrySelectedValue, isMixedAncestryHeritageUuid } from '../../heritages/mixed-ancestry.js';
-import { areSkillTrainingChoicesComplete, buildFeatChoicesContext, buildSkillTrainingChoicesContext, buildSubclassChoicesContext, extractChoiceValue, findMatchingChoiceOption, formatChoiceLabel, getPendingChoices, getSelectedChoiceLabels, getSelectedFeatChoiceLabels, getSelectedSubclassChoiceLabels, hydrateChoiceSets, isHandlerManagedFocusSpellChoiceRenderSection, isRawValueChoiceSet, isSkillStepChoiceSet, parseChoiceSets, refreshGrantedFeatChoiceSections, buildMixedAncestryChoiceOptions, getSelectedHandlerChoiceSourceItems } from './choice-sets.js';
+import { areSkillTrainingChoicesComplete, buildFeatChoicesContext, buildSkillTrainingChoicesContext, buildSubclassChoicesContext, extractChoiceValue, findMatchingChoiceOption, formatChoiceLabel, getPendingChoices, getSelectedChoiceLabels, getSelectedFeatChoiceLabels, getSelectedSubclassChoiceLabels, hydrateChoiceSets, isHandlerManagedFocusSpellChoiceRenderSection, isRawValueChoiceSet, isSkillStepChoiceSet, matchesChoiceSetPredicate, parseChoiceSets, refreshGrantedFeatChoiceSections, buildMixedAncestryChoiceOptions, getSelectedHandlerChoiceSourceItems } from './choice-sets.js';
 import { buildApplyOverlayContext, getApplyPromptRows, getPromptMatchTexts, matchActivePromptRow, normalizePromptText, resolvePromptSelectionLabel } from './apply-overlay.js';
 import { buildSummaryContext } from './summary.js';
 import { buildLanguageContext, buildSelectedLoreSkillContext, buildSkillContext, collectWizardDeitySkillMap, collectFeatLanguageGrants, getBackgroundLoreChoice, getBackgroundLores, getBackgroundTrainedSkills, getLanguageMap, getActiveSkillSlugs, getSelectedSubclassChoiceSkillMap, getResolvedSkillChoiceSlugs, getActiveSkillConfigEntry, normalizeLoreSkillName, parseSubclassLores } from './skills-languages.js';
@@ -1769,6 +1771,13 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     }
   }
 
+  _buildReapplyWarning() {
+    const existing = findExistingCreationItems(this.actor, this.data);
+    if (existing.length === 0) return '';
+    const names = existing.map((item) => `<li>${foundry.utils.escapeHTML(item.name)}</li>`).join('');
+    return `<p><strong>${localize('CREATION.REAPPLY_WARNING')}</strong></p><ul style="max-height: 200px; overflow-y: auto">${names}</ul>`;
+  }
+
   async _apply() {
     if (isApplyBlockedForActor(this.actor)) {
       ui.notifications?.warn(game.i18n.localize('PF2E_LEVELER.REVIEW_REQUEST.APPROVAL_REQUIRED'));
@@ -1777,7 +1786,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this.isApplying) return;
     const confirmed = await foundry.applications.api.DialogV2.confirm({
       window: { title: localize('CREATION.CONFIRM_TITLE') },
-      content: `<p>${localize('CREATION.CONFIRM_BODY')}</p>`,
+      content: `<p>${localize('CREATION.CONFIRM_BODY')}</p>${this._buildReapplyWarning()}`,
       modal: true,
     });
     if (!confirmed) return;
@@ -2536,10 +2545,12 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     if (this._compendiumCache[cacheKey]) return this._compendiumCache[cacheKey];
 
     const docs = await this._loadCompendiumCategory('classFeatures');
-    const items = docs
+    const items = (await Promise.all(docs
       .filter((d) => (d.otherTags ?? []).includes('animist-apparition'))
-      .map((d) => {
-        const description = d.description ?? '';
+      .map(async (d) => {
+        // Compendium entries only carry a shortened description, which ends before the spell list.
+        const source = await this._getCachedDocument(d.uuid);
+        const description = source?.system?.description?.value ?? d.description ?? '';
         return {
           uuid: d.uuid,
           name: d.name,
@@ -2554,7 +2565,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
           spells: this._parseApparitionSpells(description),
           vesselSpell: this._parseVesselSpell(description),
         };
-      })
+      })))
       .sort((a, b) => a.name.localeCompare(b.name));
 
     this._compendiumCache[cacheKey] = items;
@@ -2586,16 +2597,20 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
     return parseCurriculum(html);
   }
 
-  _parseGrantedSkills(rules, html) {
+  _parseGrantedSkills(rules, html, choices = {}) {
     const skills = [];
+    const rollOptions = this._buildGrantedSkillRollOptions(rules, choices);
+    let hasSkillRules = false;
     for (const rule of rules) {
       if (rule.key !== 'ActiveEffectLike') continue;
       const match = rule.path?.match(/^system\.skills\.(\w+)\.rank$/);
       if (!match || Number(rule.value) < 1) continue;
+      hasSkillRules = true;
+      if (!matchesChoiceSetPredicate(rule.predicate, rollOptions)) continue;
       const normalizedSkill = SKILL_SLUG_ALIASES[match[1]] ?? match[1];
       if (getActiveSkillSlugs().includes(normalizedSkill)) skills.push(normalizedSkill);
     }
-    if (skills.length === 0 && html) {
+    if (!hasSkillRules && html) {
       const rawText = String(html)
         .replace(/<[^>]+>/g, ' ')
         .replace(/\s+/g, ' ')
@@ -2624,6 +2639,20 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       }
     }
     return [...new Set(skills)];
+  }
+
+  _buildGrantedSkillRollOptions(rules, choices) {
+    const options = {};
+    for (const slug of [this.data.class?.slug, this.data.dualClass?.slug]) {
+      if (slug) options[`class:${slug}`] = true;
+    }
+    for (const [index, rule] of rules.entries()) {
+      if (rule.key !== 'ChoiceSet') continue;
+      const flag = getChoiceSetFlag(rule, index);
+      const selected = choices?.[flag];
+      if (typeof selected === 'string') options[rule.rollOption ?? flag] = selected;
+    }
+    return options;
   }
 
   _resolveSubclassTradition(item) {
@@ -3133,7 +3162,7 @@ export class CharacterWizard extends HandlebarsApplicationMixin(ApplicationV2) {
       const item = await this._getCachedDocument(feat.uuid);
       if (!item) continue;
       feat.choiceSets = await this._parseChoiceSets(item.system?.rules ?? [], feat.choices ?? {}, item);
-      feat.grantedSkills = this._parseGrantedSkills(item.system?.rules ?? [], item.system?.description?.value ?? '');
+      feat.grantedSkills = this._parseGrantedSkills(item.system?.rules ?? [], item.system?.description?.value ?? '', feat.choices);
       feat.grantedLores = this._parseSubclassLores(item.system?.rules ?? [], item.system?.description?.value ?? '');
     }
     await this._refreshGrantedFeatChoiceSections();

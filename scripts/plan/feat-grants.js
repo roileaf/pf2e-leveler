@@ -1,4 +1,8 @@
+import { findClassSpellcastingEntry } from '../utils/flexible-spellcasting.js';
 import { evaluatePredicate } from '../utils/predicate.js';
+import { resolveSf2eSpellcastingTradition } from '../utils/sf2e-spellcasting.js';
+import { extractFeatSpellcastingMetadata, hasDedicationSpellSection, isSpellTradition } from '../utils/spellcasting-support.js';
+import { getCantripExpansionClass, isCantripExpansionFeat, preparesExpansionCantrips } from './spellbook-feats.js';
 
 const COUNT_WORDS = {
   one: 1,
@@ -58,9 +62,12 @@ async function collectFeatGrantRequirements(featEntry, context, visited, grantin
   visited.add(source.uuid);
 
   const text = normalizeDescription(feat.system?.description?.value ?? '');
-  let directRequirements = detectRequirements(text, source, context).map((requirement) =>
-    attachGrantingSource(requirement, grantingSource),
-  );
+  // Only the planner has dedication spell sections; character creation still asks through the grant.
+  const cantripsHaveOwnSection = !!context.plan && hasDedicationSpellSection(feat);
+  let directRequirements = detectRequirements(text, source, context)
+    .filter((requirement) => !(cantripsHaveOwnSection && isCantripRequirement(requirement)))
+    .flatMap((requirement) => fitCantripExpansionToClass(requirement, { ...feat, ...source }, context))
+    .map((requirement) => attachGrantingSource(requirement, grantingSource));
   const nestedRequirements = [];
 
   for (const rule of feat.system?.rules ?? []) {
@@ -88,6 +95,62 @@ async function collectFeatGrantRequirements(featEntry, context, visited, grantin
     requirements: [...directRequirements, ...nestedRequirements],
     source,
   };
+}
+
+function isCantripRequirement(requirement) {
+  return requirement.kind === 'spell' && requirement.filters?.rank === 0;
+}
+
+/** The feat's text covers prepared and spontaneous casters; only the latter pick cantrips, from their own list. */
+function fitCantripExpansionToClass(requirement, feat, { actor, plan, level }) {
+  if (!plan || !isCantripRequirement(requirement) || !isCantripExpansionFeat(feat)) return [requirement];
+  const isDualClassFeat = (plan.levels?.[level]?.dualClassFeats ?? []).some((entry) => entry?.uuid === feat.uuid);
+  const classDef = getCantripExpansionClass(plan, feat, isDualClassFeat);
+  if (!classDef) return [requirement];
+  if (preparesExpansionCantrips(classDef)) return [];
+
+  const tradition = getClassSpellTradition(actor, classDef);
+  return [tradition ? { ...requirement, filters: { ...requirement.filters, tradition } } : requirement];
+}
+
+function getClassSpellTradition(actor, classDef) {
+  const { tradition, type } = classDef.spellcasting;
+  if (isSpellTradition(tradition)) return tradition;
+  const entry = findClassSpellcastingEntry(actor, { classSlug: classDef.slug, prepared: type, name: classDef.name });
+  return resolveSf2eSpellcastingTradition(actor, tradition)
+    ?? [entry?.system?.tradition?.value].find(isSpellTradition)
+    ?? null;
+}
+
+/** Drops picks an older plan holds for a feat that no longer asks for them. */
+export function removeObsoleteFeatGrants(grants, feats, requirements) {
+  const detected = new Set(requirements.map((requirement) => requirement.id));
+  return (grants ?? []).filter((grant) => {
+    if (grant?.manual || detected.has(grant?.requirementId)) return true;
+    const feat = feats.find((entry) => entry?.uuid && entry.uuid === grant?.sourceFeatUuid);
+    return !feat || !(grant.kind === 'formula' || isCantripExpansionFeat(feat));
+  });
+}
+
+/** Older plans could hold a dedication's cantrips as a feat grant as well: keep them in the dedication section. */
+export function moveCantripGrantToDedicationSection(levelData, feat) {
+  if (!feat || !hasDedicationSpellSection(feat)) return;
+  const grant = (levelData.featGrants ?? []).find((entry) => entry?.requirementId === `${feat.uuid}:spell` && !entry.manual);
+  if (!grant) return;
+
+  const { classSlug, cantripSelectionCount } = extractFeatSpellcastingMetadata(feat);
+  const entryType = `archetype:${classSlug}`;
+  levelData.spells ??= [];
+  const planned = levelData.spells.filter((spell) => spell.entryType === entryType && (spell.isCantrip || spell.rank === 0));
+  const known = new Set(planned.map((spell) => spell.uuid));
+  const moved = (grant.selections ?? [])
+    .filter((selection) => selection?.uuid && !known.has(selection.uuid))
+    .slice(0, Math.max(0, cantripSelectionCount - planned.length));
+
+  levelData.spells.push(...moved.map(({ uuid, name, img, traits }) => ({
+    uuid, name, img, rank: 0, baseRank: 1, isCantrip: true, entryType, traits: traits ?? [],
+  })));
+  levelData.featGrants = levelData.featGrants.filter((entry) => entry !== grant);
 }
 
 function isActiveStaticFeatGrant(rule, context) {
@@ -669,15 +732,16 @@ function splitSentences(text) {
     .filter(Boolean);
 }
 
+// Knowing, having or reverse engineering a formula is a condition for using the feat, not something it gives.
 function hasFormulaGrantIntent(text) {
   const grantVerb =
-    /\b(?:add|adds|choose|chooses|gain|gains|have|include|includes|know|learn|learns|obtain|obtains|receive|receives|select|selects)\b/u;
+    /\b(?:add|adds|choose(?!\s+to\b)|chooses|gain|gains|include|includes|learn|learns|obtain|obtains|receive|receives|select|selects)\b/u;
   const countedFormulaSection =
     /\bformulas?\s+(?:one|two|three|four|five|six|seven|eight|nine|[1-9])\b/u;
   return splitSentences(text).some(
     (sentence) =>
       /\bformulas?\b/u.test(sentence) &&
-      !/\binvent(?:s|ed|ing)?\b/u.test(sentence) &&
+      !/\b(?:invent(?:s|ed|ing)?|reverse[-\s]engineer(?:s|ed|ing)?)\b/u.test(sentence) &&
       (grantVerb.test(sentence) ||
         countedFormulaSection.test(sentence) ||
         /\bformula book\b.*\b(?:begins?|contains?|starts?)\b/u.test(sentence)),

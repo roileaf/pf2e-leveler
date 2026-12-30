@@ -18,6 +18,7 @@ import { getMaxSkillRank } from '../../utils/pf2e-api.js';
 import { isActiveSkillSlug, normalizeSkillSlug } from '../../utils/skill-slugs.js';
 import { getCreationData } from '../../creation/creation-store.js';
 import { getChoicesForLevel, getSkillIncreaseChoiceSource, getSkillIncreaseChoices, getSkillIncreaseSelection, getSkillRankBeforeIncreaseChoice, normalizeSkillIncreaseSource } from '../../classes/progression.js';
+import { choosePlannedFeatOption } from './spells.js';
 
 export function activateLevelPlannerListeners(planner, html) {
   const el = html.querySelectorAll ? html : html[0];
@@ -112,7 +113,7 @@ export function activateLevelPlannerListeners(planner, html) {
         ? featList[Number.isInteger(index) && index >= 0 ? index : 0]
         : null;
       if (!feat || !flag || !value) return;
-      feat.choices = { ...(feat.choices ?? {}), [flag]: value };
+      await choosePlannedFeatOption(planner, feat, flag, value);
       const selectedRules = await syncPlannedFeatChoiceSkillRules(feat, flag, value, {
         grantsSkillTraining,
         valueIfAlreadyTrained: Number.isFinite(valueIfAlreadyTrained) ? valueIfAlreadyTrained : null,

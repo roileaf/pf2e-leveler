@@ -1112,6 +1112,8 @@
           <span class="wizard-spell-chip__name" data-action="viewItem" data-uuid="{{this.uuid}}">{{this.name}}</span>
           {{#if (eq ../primaryApparition this.uuid)}}
           <span class="tag tag--success tag--tiny">{{localize "PF2E_LEVELER.UI.PRIMARY"}}</span>
+          {{else}}
+          <button type="button" class="wizard-item__select" data-action="setPrimaryApparition" data-target="{{../handlerTarget}}" data-uuid="{{this.uuid}}">{{localize "PF2E_LEVELER.UI.MAKE_PRIMARY"}}</button>
           {{/if}}
           <i class="fa-solid fa-xmark wizard-spell-chip__remove" data-action="toggleApparition" data-target="{{../handlerTarget}}" data-uuid="{{this.uuid}}" data-name="{{this.name}}" data-img="{{this.img}}" data-lores='{{json this.lores}}' data-spells='{{json this.spells}}' data-vessel-spell="{{this.vesselSpell}}" data-max="{{../maxApparitions}}"></i>
         </span>

@@ -218,6 +218,7 @@ const ABILITY_TO_CAST_LIST_PATTERN = new RegExp(`^((?:ability|able) to cast)\\s+
 const SHARED_ANCESTRY_HERITAGE_PATTERN = /^(.+?)\s+([a-z-]+)\s+heritage$/i;
 const ARCHETYPE_PATTERN = /^(.+?)\s+archetype$/i;
 const DEPENDING_ON_BLOODLINE_PATTERN = /,?\s+depending on (?:your\s+)?bloodline$/i;
+const SUBCLASS_TRADITION_SKILL_PATTERN = /\bin the skill associated with your (?:patron|eidolon)['’]s tradition$/i;
 // "champion's reaction that grants an ally resistance ... (including the grandeur, justice, liberation, and
 // redemption causes)": the causes listed are the ones whose reaction qualifies.
 const CHAMPION_REACTION_CAUSES_PATTERN = /champion['’]s reaction that [^()]*\(including the ([^()]+?),? and (\w+) causes\)/i;
@@ -439,6 +440,11 @@ export function parsePrerequisiteNode(text) {
   if (!normalized) return { kind: 'unknown', type: 'unknown', text: normalized };
 
   if (UNCHECKABLE_LINE_PATTERN.test(normalized)) return { kind: 'leaf', type: 'unknown', text: normalized };
+
+  if (SUBCLASS_TRADITION_SKILL_PATTERN.test(normalized)) {
+    const anyTraditionSkill = normalized.replace(SUBCLASS_TRADITION_SKILL_PATTERN, 'in Arcana, Nature, Occultism, or Religion');
+    return { ...parsePrerequisiteNode(anyTraditionSkill), text: normalized };
+  }
 
   const traditionListNode = tryParseSpellcastingTraditionListNode(normalized);
   if (traditionListNode) return traditionListNode;

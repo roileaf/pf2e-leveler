@@ -226,6 +226,16 @@ describe('lines from the PF2e feat pack that are not feats (#126)', () => {
     });
   });
 
+  test.each([
+    ["master in the skill associated with your patron's tradition", 3],
+    ['legendary in the skill associated with your eidolon’s tradition', 4],
+  ])('reads "%s" as any tradition skill', (text, rank) => {
+    expect(parse(text)).toEqual({
+      any: [`skill:arcana@${rank}`, `skill:nature@${rank}`, `skill:occultism@${rank}`, `skill:religion@${rank}`],
+    });
+    expect(parsePrerequisiteNode(text).text).toBe(text);
+  });
+
   test('reads "ability to cast A or B" as either spell', () => {
     expect(parse('ability to cast humanoid form or illusory disguise')).toEqual({
       any: ['spellcasting:humanoid-form', 'spellcasting:illusory-disguise'],

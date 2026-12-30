@@ -9,7 +9,7 @@ import {
 import { getInnateSpellGrantUuids, getTraditionCantripChoice, hasEmbeddedSpellChoiceDescription } from '../utils/spell-description.js';
 import { ensureInnateSpellcastingEntry } from '../utils/innate-spellcasting.js';
 import { isRepeatableFeat } from '../utils/feat-limits.js';
-import { presetChoiceRuleSelections } from '../utils/choice-rule-selection.js';
+import { findChoiceRuleByFlag, presetChoiceRuleSelections } from '../utils/choice-rule-selection.js';
 
 const CATEGORY_TO_GROUP = {
   classFeats: 'class',
@@ -78,6 +78,7 @@ export async function applyFeats(actor, plan, level) {
       ) continue;
 
       const featData = prepareForCreation(item, featEntry, group, level);
+      await preselectGrantedChoices(featData, featEntry);
       candidates.push({ featData, sourceId });
       if (sourceId) pendingSources.add(sourceId);
 
@@ -248,6 +249,23 @@ function prepareForCreation(item, featEntry, group, level) {
   preselectGrantedAdoptedAncestry(data, featEntry);
   addSyntheticGrantItemRule(data, featEntry);
   return data;
+}
+
+// The planner stores the choices of a granted feature on the feat itself. PF2e only skips the prompt
+// when the grant rule hands them over.
+async function preselectGrantedChoices(data, featEntry) {
+  const choices = Object.entries(featEntry?.choices ?? {}).filter(([flag, value]) =>
+    typeof value === 'string' && value.length > 0 && value !== '[object Object]' && !findChoiceRuleByFlag(data, flag));
+  if (choices.length === 0) return;
+
+  for (const rule of data.system?.rules ?? []) {
+    if (rule?.key !== 'GrantItem') continue;
+    const grantedUuid = resolveGrantRuleUuid(rule.uuid, featEntry.choices);
+    const granted = grantedUuid ? await resolveFeat(grantedUuid) : null;
+    const preselected = choices.filter(([flag]) =>
+      findChoiceRuleByFlag(granted, flag)?.flag === flag && rule.preselectChoices?.[flag] == null);
+    if (preselected.length > 0) rule.preselectChoices = { ...rule.preselectChoices, ...Object.fromEntries(preselected) };
+  }
 }
 
 function preselectGrantedAdoptedAncestry(data, featEntry) {

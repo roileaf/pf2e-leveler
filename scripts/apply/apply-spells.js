@@ -3,12 +3,13 @@ import { ClassRegistry } from '../classes/registry.js';
 import { capitalize } from '../utils/pf2e-api.js';
 import { SUBCLASS_SPELLS, resolveSubclassSpells } from '../data/subclass-spells.js';
 import { warn } from '../utils/logger.js';
-import { classUsesPhysicalSpellbook, collectArchetypeSpellcastingConfigs, ensureActorHasSpellbook, normalizeSpellcastingFeatRecord } from '../utils/spellcasting-support.js';
+import { classUsesPhysicalSpellbook, collectArchetypeSpellcastingConfigs, ensureActorHasSpellbook, isSpellTradition, normalizeSpellcastingFeatRecord, resolveDedicationTraditions } from '../utils/spellcasting-support.js';
 import { buildCompendiumUuid, getCompendiumPacksForCategory } from '../system-support/profiles.js';
 import { resolveSf2eSpellcastingTradition } from '../utils/sf2e-spellcasting.js';
 import { findMagusPrimaryEntry, isRemasteredMagus } from '../utils/magus-spellcasting.js';
 import { getSpellSelectionRank } from '../utils/signature-spells.js';
 import { findClassSpellcastingEntry, isFlexibleClassEntry, getFlexibleSpellSlots, ensureFlexibleRank10Entry } from '../utils/flexible-spellcasting.js';
+import { getCantripExpansionSlotBonus, isCantripSpell } from '../plan/spellbook-feats.js';
 import { getWellspringSpellSlots, hasWellspringMagic } from '../classes/class-archetypes.js';
 
 const FEAT_KEYS = ['classFeats', 'skillFeats', 'generalFeats', 'ancestryFeats', 'archetypeFeats', 'mythicFeats', 'dualClassFeats', 'customFeats'];
@@ -42,7 +43,7 @@ export async function applySpells(actor, plan, level) {
     if (classUsesPhysicalSpellbook(classDef.slug)) await ensureActorHasSpellbook(actor);
     entries.archetypes = archetypeEntries;
     entries.custom = customEntries;
-    await updateSpellSlots(actor, entries, slots, classDef, level);
+    await updateSpellSlots(actor, entries, slots, classDef, level, getCantripExpansionSlotBonus(actor, plan, classDef));
 
     const planned = await addPlannedSpells(actor, entries, levelData, classDef.slug, classDef.slug === plan.classSlug);
     addedSpells.push(...planned);
@@ -83,7 +84,7 @@ async function applySignatureSpellSelections(actor, entries, levelData, classSlu
       const sourceId = item.sourceId ?? item.flags?.core?.sourceId ?? item.uuid;
       return sourceId === selection.uuid && getSpellSelectionRank(item) === Number(selection.rank);
     });
-    if (!spell?.id && !spell?._id) continue;
+    if ((!spell?.id && !spell?._id) || isCantripSpell(spell)) continue;
     updates.push({ _id: spell.id ?? spell._id, 'system.location.signature': true });
   }
 
@@ -210,7 +211,7 @@ async function ensureSpellcastingEntries(actor, classDef) {
 }
 
 export async function ensureArchetypeSpellcastingEntries(actor, plan, level) {
-  const configs = getArchetypeSpellcastingEntryConfigs(actor, plan, level);
+  const configs = await getArchetypeSpellcastingEntryConfigs(actor, plan, level);
   if (configs.length === 0) return {};
 
   const updates = [];
@@ -254,11 +255,11 @@ function resolveActorSpellAbility(actor, classDef) {
 }
 
 async function findOrCreateEntry(actor, config) {
-  const existing = config.magusPrimary ? findMagusPrimaryEntry(actor) : config.classSlug && !config.flagKey ? findClassSpellcastingEntry(actor, config) : actor.items.find(
+  const existing = config.magusPrimary ? findMagusPrimaryEntry(actor) : config.flagValue !== undefined ? findFlaggedEntry(actor, config) : config.classSlug && !config.flagKey ? findClassSpellcastingEntry(actor, config) : actor.items.find(
     (i) =>
       i.type === 'spellcastingEntry' &&
       (config.flagKey
-        ? (config.flagValue !== undefined ? i.flags?.['pf2e-leveler']?.[config.flagKey] === config.flagValue : i.flags?.['pf2e-leveler']?.[config.flagKey] === true) ||
+        ? i.flags?.['pf2e-leveler']?.[config.flagKey] === true ||
           (config.flagKey === MAGUS_STUDIOUS_ENTRY_FLAG &&
             String(i.name ?? '')
               .toLowerCase()
@@ -275,6 +276,14 @@ async function findOrCreateEntry(actor, config) {
   const entryData = buildEntryData(config);
   const created = await actor.createEmbeddedDocuments('Item', [entryData]);
   return created[0];
+}
+
+// The flag alone identifies the entry: matching its tradition too would add a second one after a hand correction.
+function findFlaggedEntry(actor, { flagKey, flagValue }) {
+  const entries = (actor.items ?? []).filter(
+    (item) => item.type === 'spellcastingEntry' && item.flags?.['pf2e-leveler']?.[flagKey] === flagValue,
+  );
+  return entries.find((entry) => isSpellTradition(entry.system?.tradition?.value)) ?? entries[0];
 }
 
 function buildEntryData(config) {
@@ -300,13 +309,15 @@ function buildEntryData(config) {
   };
 }
 
-function getArchetypeSpellcastingEntryConfigs(actor, plan, level) {
+async function getArchetypeSpellcastingEntryConfigs(actor, plan, level) {
   const feats = collectArchetypeSpellcastingFeats(actor, plan, level);
+  const traditions = await resolveDedicationTraditions(actor, feats);
   return collectArchetypeSpellcastingConfigs(feats, level, {
-    resolveTradition: (classDef, classSlug) => resolveArchetypeTradition(actor, classDef, classSlug),
+    traditions,
     resolveAbility: (classDef) => resolveActorSpellAbility(actor, classDef),
   }).map((config) => ({
     ...config,
+    tradition: isSpellTradition(config.tradition) ? config.tradition : getVariableTraditionFallback(ClassRegistry.get(config.classSlug)?.spellcasting?.tradition),
     flagKey: 'archetypeSpellcastingEntry',
     flagValue: config.classSlug,
   }));
@@ -354,39 +365,30 @@ function collectPlannedArchetypeSpellcastingFeats(plan, level) {
   return results;
 }
 
-function resolveArchetypeTradition(actor, classDef, classSlug) {
-  const tradition = classDef?.spellcasting?.tradition ?? 'arcane';
-  if (!VARIABLE_TRADITIONS.includes(tradition)) return tradition;
-  const sf2eTradition = resolveSf2eSpellcastingTradition(actor, tradition);
-  if (sf2eTradition) return sf2eTradition;
-
-  const subclassTag = SUBCLASS_TAGS[classSlug];
-  const subclassItem = actor.items?.find((item) => item?.type === 'feat' && (item.system?.traits?.otherTags ?? []).includes(subclassTag));
-  const subclassTradition = subclassItem?.system?.tradition?.value ?? null;
-  if (typeof subclassTradition === 'string' && subclassTradition.length > 0) return subclassTradition;
-
-  const existingEntry = actor.items?.find((item) => item?.type === 'spellcastingEntry');
-  return existingEntry?.system?.tradition?.value ?? getVariableTraditionFallback(tradition);
-}
-
 function buildArchetypeSpellcastingSlotUpdate(entry, config) {
   if (!entry?.id) return null;
 
   const update = { _id: entry.id };
-  update['system.slots.slot0.max'] = Number(config.cantripCount ?? 0);
-  update['system.slots.slot0.value'] = Number(config.cantripCount ?? 0);
-  const enabledRanks = new Set(config.totalSlotRanks ?? config.slotRanks ?? []);
+  if (!isSpellTradition(entry.system?.tradition?.value)) update['system.tradition.value'] = config.tradition;
+
+  // Cantrip slots never grow with level, so a different count was set by hand. The number of cantrips
+  // learned is the exception: older versions wrote that instead of the number prepared.
+  const cantripSlots = Number(entry.system?.slots?.slot0?.max ?? 0);
+  if (cantripSlots === 0 || cantripSlots === config.cantripSelectionTotal) {
+    update['system.slots.slot0.max'] = config.cantripCount;
+    update['system.slots.slot0.value'] = config.cantripCount;
+  }
 
   for (let rank = 1; rank <= 10; rank += 1) {
-    const enabled = enabledRanks.has(rank);
-    update[`system.slots.slot${rank}.max`] = enabled ? 1 : 0;
-    update[`system.slots.slot${rank}.value`] = enabled ? 1 : 0;
+    const slots = config.slotCounts?.[rank] ?? 0;
+    update[`system.slots.slot${rank}.max`] = slots;
+    update[`system.slots.slot${rank}.value`] = slots;
   }
 
   return update;
 }
 
-async function updateSpellSlots(actor, entries, slots, classDef, level) {
+async function updateSpellSlots(actor, entries, slots, classDef, level, bonusCantrips = 0) {
   const sc = classDef.spellcasting;
   const updates = [];
 
@@ -419,10 +421,23 @@ async function updateSpellSlots(actor, entries, slots, classDef, level) {
     }
   }
 
+  if (bonusCantrips > 0) addBonusCantripSlots(updates.find((update) => update?._id === entries.primary?.id), entries.primary, slots, bonusCantrips);
+
   const validUpdates = updates.filter(Boolean);
   if (validUpdates.length > 0) {
     await actor.updateEmbeddedDocuments('Item', validUpdates);
   }
+}
+
+// Bounded and flexible casters have their cantrip slots rewritten every level. The others keep what is on the
+// sheet, so theirs are only raised.
+function addBonusCantripSlots(update, entry, slots, bonus) {
+  if (!update) return;
+  const rewritten = update['system.slots.slot0.max'];
+  const max = (rewritten ?? Number(slots.cantrips ?? 0)) + bonus;
+  if (rewritten === undefined && Number(entry.system?.slots?.slot0?.max ?? 0) >= max) return;
+  update['system.slots.slot0.max'] = max;
+  update['system.slots.slot0.value'] = max;
 }
 
 function buildSlotUpdate(entry, slots, slotIndex) {

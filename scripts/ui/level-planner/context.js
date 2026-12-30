@@ -4,6 +4,7 @@ import { computeBuildState, computeSkillPickerState, getAutomaticInitialLoreTrai
 import { getMaxSkillRank } from '../../utils/pf2e-api.js';
 import { ClassRegistry } from '../../classes/registry.js';
 import { annotateGuidanceBySlug, filterDisallowedForCurrentUser } from '../../access/content-guidance.js';
+import { isRarityAllowedForCurrentUser, shouldRestrictContentForUser } from '../../access/player-content.js';
 import { getLanguageRarityMap, getLanguageMap, getUnavailableLanguageSlugs, humanizeSkillLikeLabel, slugifyLoreSkillName } from '../character-wizard/skills-languages.js';
 import { getActiveSkillConfigEntry, getActiveSkillSlugs, isActiveSkillSlug, normalizeSkillSlug } from '../../utils/skill-slugs.js';
 import { getCreationData } from '../../creation/creation-store.js';
@@ -446,7 +447,7 @@ export function buildIntBonusLanguageContext(planner, levelData, level) {
     ?? [],
   );
 
-  const allLanguages = getAvailableLanguages();
+  const allLanguages = getAvailableLanguages(selected);
   const entries = allLanguages.map((entry) => ({
     ...entry,
     selected: selected.has(entry.slug),
@@ -469,7 +470,8 @@ export function getPlannedLanguagesBeforeLevel(planner, level) {
   return languages;
 }
 
-export function getAvailableLanguages() {
+// Languages in `keep` stay listed whatever their rarity, so a planned one can still be removed.
+export function getAvailableLanguages(keep = new Set()) {
   const langMap = getLanguageMap();
   const rarityMap = getLanguageRarityMap();
   const unavailable = getUnavailableLanguageSlugs();
@@ -481,6 +483,7 @@ export function getAvailableLanguages() {
       label,
       rarity: rarityMap[slug] ?? 'common',
     }))
+    .filter((entry) => !shouldRestrictContentForUser() || keep.has(entry.slug) || isRarityAllowedForCurrentUser(entry.rarity))
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 

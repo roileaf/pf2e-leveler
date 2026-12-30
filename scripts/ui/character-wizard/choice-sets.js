@@ -2295,7 +2295,16 @@ export function matchesChoiceSetPredicate(predicate, rollOptions) {
   if (Array.isArray(predicate.and)) return predicate.and.every((entry) => matchesChoiceSetPredicate(entry, rollOptions));
   if ('not' in predicate) return !matchesChoiceSetPredicate(predicate.not, rollOptions);
   if (Array.isArray(predicate.nor)) return predicate.nor.every((entry) => !matchesChoiceSetPredicate(entry, rollOptions));
-  return true;
+  return matchesSkillRankComparison(predicate, rollOptions);
+}
+
+// {"gte": ["skill:thievery:rank", 1]}. Counts as met when the skill ranks aren't known, as in the creation wizard.
+function matchesSkillRankComparison(predicate, rollOptions) {
+  const operator = Object.keys(SKILL_RANK_COMPARISONS).find((key) => Array.isArray(predicate[key]));
+  const [operand, target] = predicate[operator] ?? [];
+  if (!/^skill:[^:]+:rank$/u.test(operand)) return true;
+  const rank = [0, 1, 2, 3, 4].find((value) => rollOptions[`${operand}:${value}`] === true);
+  return rank === undefined || SKILL_RANK_COMPARISONS[operator](rank, Number(target));
 }
 
 // Roll option names can contain colons ("kinetic-gate:first-threshold"), so a predicate such as

@@ -25,7 +25,7 @@ import { evaluatePredicate } from '../../utils/predicate.js';
 import { getActiveSkillConfigEntry, getActiveSkillSlugs, isActiveSkillSlug, normalizeSkillSlug, SKILL_ALIASES } from '../../utils/skill-slugs.js';
 import { getCreationData } from '../../creation/creation-store.js';
 import { isRepeatableFeat } from '../../utils/feat-limits.js';
-import { rulesTrainSelectedSkill } from '../../utils/feat-skill-rules.js';
+import { PLAN_FEAT_KEYS, rulesTrainSelectedSkill } from '../../utils/feat-skill-rules.js';
 import { canCurrentUserAddCustomFeats } from '../../access/player-content.js';
 
 const MANUAL_SPELL_FEATS = new Set([
@@ -992,6 +992,7 @@ async function buildPlannerFeatChoiceSets(planner, feat) {
   }
 
   const wizard = createPlannerChoiceWizard(planner);
+  for (const option of getSkillRankRollOptions(planner, feat, rules)) wizard.rollOptions.add(option);
   const choiceSets = markSkillTrainingChoiceSets(await parseChoiceSets(wizard, rules, feat.choices ?? {}, source), rules);
   const fallbackSets = hasSkillFallbackText(source?.system?.description?.value ?? '')
     && !choiceSets.some((choiceSet) => choiceSet?.syntheticType === 'skill-training-fallback')
@@ -1004,12 +1005,54 @@ async function buildPlannerFeatChoiceSets(planner, feat) {
   const authoredOrFallbackChoiceSets = [...choiceSets, ...dedicationFallbackSets];
   const specialChoiceSets = await buildPlannerSpecialChoiceSets(planner, feat, source, authoredOrFallbackChoiceSets);
   const combined = dedupePlannerChoiceSets([...choiceSets, ...dedicationFallbackSets, ...fallbackSets, ...specialChoiceSets]);
-  const availableChoiceSets = filterActorSelectedRepeatableFeatChoiceSets(planner, feat, source, combined);
+  const availableChoiceSets = filterKnownDruidOrders(planner, feat, source, filterActorSelectedRepeatableFeatChoiceSets(planner, feat, source, combined));
   syncPlannerChoiceSetSkillRules(feat, [...availableChoiceSets, ...(feat?.grantChoiceSets ?? [])]);
 
   return availableChoiceSets
     .map((entry) => decoratePlannerChoiceSetForRender(planner, entry, feat))
     .filter((entry) => entry.choiceType === 'lore' || entry.options.length > 0);
+}
+
+// Ranks as they are before the feat: its own choice must not make its options look unavailable.
+function getSkillRankRollOptions(planner, feat, rules) {
+  const dependsOnRanks = rules.some((rule) => rule?.key === 'ChoiceSet' && /"skill:[^"]+:rank/u.test(JSON.stringify(rule)));
+  if (!dependsOnRanks || !planner?.plan) return [];
+
+  const level = planner.selectedLevel;
+  const levelData = { ...getLevelData(planner.plan, level) };
+  for (const key of PLAN_FEAT_KEYS) {
+    if (Array.isArray(levelData[key])) levelData[key] = levelData[key].filter((entry) => entry?.uuid !== feat.uuid);
+  }
+  const plan = { ...planner.plan, levels: { ...planner.plan.levels, [level]: levelData } };
+  const { skills } = computeBuildState(planner.actor, plan, level);
+  return Object.entries(skills ?? {}).map(([skill, rank]) => `skill:${skill}:rank:${rank}`);
+}
+
+// Order Explorer: "Choose an order other than your own", and a different one each time.
+function filterKnownDruidOrders(planner, feat, source, choiceSets) {
+  if (getFeatSlug(source, feat) !== 'order-explorer') return choiceSets;
+
+  const owned = getActorItems(planner.actor)
+    .filter((item) => (item?.system?.traits?.otherTags ?? []).includes(SUBCLASS_TAGS.druid))
+    .flatMap((item) => [item.sourceId, item.slug ?? item.system?.slug]);
+  const plannedElsewhere = Object.entries(planner.plan?.levels ?? {})
+    .filter(([level]) => Number(level) !== Number(planner.selectedLevel))
+    .flatMap(([, levelData]) => PLAN_FEAT_KEYS.flatMap((key) => levelData?.[key] ?? []))
+    .filter((entry) => entry?.slug === 'order-explorer')
+    .map((entry) => entry.choices?.order);
+  const known = [...owned, ...plannedElsewhere].filter(Boolean);
+  const isKnown = (option) => known.some((value) => plannerOptionMatchesChoiceValue(option, value));
+
+  return choiceSets.map((choiceSet) => {
+    if (choiceSet.flag !== 'order') return choiceSet;
+    const chosen = choiceSet.options.find((option) => plannerOptionMatchesChoiceValue(option, feat.choices?.order));
+    if (chosen && isKnown(chosen)) delete feat.choices.order;
+    return { ...choiceSet, options: choiceSet.options.filter((option) => !isKnown(option)) };
+  });
+}
+
+function getFeatSlug(source, feat) {
+  return String(source?.system?.slug ?? source?.slug ?? feat?.slug ?? '').trim().toLowerCase();
 }
 
 // Skill Training authors a plain skill ChoiceSet whose selection feeds a rank-1 skill upgrade.
@@ -1124,21 +1167,7 @@ async function buildPlannerSpecialChoiceSets(planner, feat, source, parsedChoice
   }
 
   if (slug === 'multilingual') {
-    special.push({
-      flag: 'levelerMultilingualLanguage',
-      prompt: 'Select a language.',
-      choiceType: 'language',
-      options: filterDisallowedForCurrentUser(annotateGuidanceBySlug(getAvailableLanguages(), 'language')).map((entry) => ({
-        value: entry.slug,
-        label: entry.label,
-        rarity: entry.rarity,
-        isRecommended: entry.isRecommended,
-        isNotRecommended: entry.isNotRecommended,
-        isDisallowed: entry.isDisallowed,
-        guidanceSelectionBlocked: entry.guidanceSelectionBlocked,
-        guidanceSelectionTooltip: entry.guidanceSelectionTooltip,
-      })),
-    });
+    special.push(...buildMultilingualChoiceSets(planner, feat));
   }
 
   if (slug === 'natural-ambition' && !hasUsableChoiceSet(parsedChoiceSets, 'naturalAmbition')) {
@@ -1154,7 +1183,9 @@ async function buildPlannerSpecialChoiceSets(planner, feat, source, parsedChoice
     special.push(buildPlannerLanguageChoiceSet({ rarities: textLanguageRarities }));
   }
 
-  const dedicationSubclassChoiceSet = hasExistingDedicationSubclassChoiceSet(parsedChoiceSets, feat, source)
+  // Summoner Dedication leaves the choice to the Eidolon feature it grants.
+  const offeredChoiceSets = [...parsedChoiceSets, ...(feat?.grantChoiceSets ?? [])];
+  const dedicationSubclassChoiceSet = hasExistingDedicationSubclassChoiceSet(offeredChoiceSets, feat, source)
     ? null
     : await buildPlannerDedicationSubclassChoiceSet(planner, feat, source);
   if (dedicationSubclassChoiceSet) special.push(dedicationSubclassChoiceSet);
@@ -1596,6 +1627,19 @@ function getLanguageChoiceRaritiesFromDescription(source) {
   if (/\bcommon\s+language\b/u.test(description)) return new Set(['common']);
   if (/\buncommon\s+language\b/u.test(description)) return new Set(['uncommon']);
   return null;
+}
+
+// "You learn two new languages", plus one each when master and legendary in Society.
+function buildMultilingualChoiceSets(planner, feat) {
+  const society = computeBuildState(planner.actor, planner.plan, planner.selectedLevel).skills?.society ?? 0;
+  const count = 2 + Math.max(0, society - PROFICIENCY_RANKS.EXPERT);
+  const flags = Array.from({ length: count }, (_, index) => `levelerMultilingualLanguage${index === 0 ? '' : index + 1}`);
+
+  return flags.map((flag) => {
+    const pickedElsewhere = new Set(flags.filter((other) => other !== flag).map((other) => feat?.choices?.[other]));
+    const choiceSet = buildPlannerLanguageChoiceSet();
+    return { ...choiceSet, flag, options: choiceSet.options.filter((option) => !pickedElsewhere.has(option.value)) };
+  });
 }
 
 function buildPlannerLanguageChoiceSet({ rarities = null } = {}) {

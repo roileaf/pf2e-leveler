@@ -2604,7 +2604,7 @@ describe('level planner grant previews', () => {
     ]);
   });
 
-  test('wizard dedication exposes school choice and cantrip spell grant filters', async () => {
+  test('wizard dedication exposes school choice and leaves its cantrips to the dedication spell section', async () => {
     global.fromUuid = jest.fn(async (uuid) => {
       if (uuid === 'feat-wizard-dedication') {
         return {
@@ -2665,13 +2665,7 @@ describe('level planner grant previews', () => {
         options: [expect.objectContaining({ value: 'school-battle', label: 'School of Battle Magic' })],
       }),
     ]));
-    expect(context.classFeat.grantRequirements).toEqual([
-      expect.objectContaining({
-        kind: 'spell',
-        count: 4,
-        filters: expect.objectContaining({ rank: 0, tradition: 'arcane' }),
-      }),
-    ]);
+    expect(context.classFeat.grantRequirements).toEqual([]);
   });
 
   test('does not duplicate spellbook cantrip expansion picks as feat grant choices', async () => {

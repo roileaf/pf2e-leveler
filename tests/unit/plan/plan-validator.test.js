@@ -3,6 +3,7 @@ import { ALCHEMIST } from '../../../scripts/classes/alchemist.js';
 import { PLAN_STATUS } from '../../../scripts/constants.js';
 import { DRUID } from '../../../scripts/classes/druid.js';
 import { SORCERER } from '../../../scripts/classes/sorcerer.js';
+import { TECHNOMANCER } from '../../../scripts/classes/technomancer.js';
 import { WIZARD } from '../../../scripts/classes/wizard.js';
 import { THAUMATURGE } from '../../../scripts/classes/thaumaturge.js';
 import { MECHANIC } from '../../../scripts/classes/mechanic.js';
@@ -25,6 +26,7 @@ beforeAll(() => {
   ClassRegistry.register(DRUID);
   ClassRegistry.register(SORCERER);
   ClassRegistry.register(WIZARD);
+  ClassRegistry.register(TECHNOMANCER);
   ClassRegistry.register(THAUMATURGE);
   ClassRegistry.register(MECHANIC);
 });
@@ -489,8 +491,8 @@ describe('validateLevel', () => {
     expect(result.status).toBe(PLAN_STATUS.COMPLETE);
   });
 
-  test('spellbook casters with cantrip expansion require two extra cantrip selections', () => {
-    const plan = createPlan('wizard');
+  test('technomancers with cantrip expansion require two extra cantrip selections', () => {
+    const plan = createPlan('technomancer');
     setLevelFeat(plan, 3, 'generalFeats', {
       uuid: 'feat-cantrip-expansion',
       name: 'Cantrip Expansion',
@@ -502,14 +504,14 @@ describe('validateLevel', () => {
     addLevelSpell(plan, 3, { uuid: 'spell-c', name: 'Shield', rank: 0, isCantrip: true });
     addLevelSpell(plan, 3, { uuid: 'spell-d', name: 'Mystic Armor', rank: 1 });
 
-    const result = validateLevel(plan, WIZARD, 3, {}, { items: [] });
+    const result = validateLevel(plan, TECHNOMANCER, 3, {}, { items: [] });
 
     expect(result.status).toBe(PLAN_STATUS.INCOMPLETE);
     expect(result.issues.some((issue) => issue.message.includes('spellbook cantrip'))).toBe(true);
   });
 
-  test('spellbook cantrip expansion passes when two extra cantrips are selected', () => {
-    const plan = createPlan('wizard');
+  test('technomancer cantrip expansion passes when two extra cantrips are selected', () => {
+    const plan = createPlan('technomancer');
     setLevelFeat(plan, 3, 'generalFeats', {
       uuid: 'feat-cantrip-expansion',
       name: 'Cantrip Expansion',
@@ -521,9 +523,19 @@ describe('validateLevel', () => {
     addLevelSpell(plan, 3, { uuid: 'spell-c', name: 'Shield', rank: 0, isCantrip: true });
     addLevelSpell(plan, 3, { uuid: 'spell-d', name: 'Message', rank: 0, isCantrip: true });
 
-    const result = validateLevel(plan, WIZARD, 3, {}, { items: [] });
+    const result = validateLevel(plan, TECHNOMANCER, 3, {}, { items: [] });
 
     expect(result.status).toBe(PLAN_STATUS.COMPLETE);
+  });
+
+  test('wizards with cantrip expansion have no extra cantrips to select', () => {
+    const plan = createPlan('wizard');
+    setLevelFeat(plan, 3, 'generalFeats', { uuid: 'feat-cantrip-expansion', name: 'Cantrip Expansion', slug: 'cantrip-expansion' });
+    setLevelSkillIncrease(plan, 3, { skill: 'arcana', toRank: 2 });
+    addLevelSpell(plan, 3, { uuid: 'spell-a', name: 'Magic Missile', rank: 1 });
+    addLevelSpell(plan, 3, { uuid: 'spell-b', name: 'Runic Weapon', rank: 1 });
+
+    expect(validateLevel(plan, WIZARD, 3, {}, { items: [] }).status).toBe(PLAN_STATUS.COMPLETE);
   });
 
   test('spellcasting dedications validate their own cantrip and rank picks separately from the main spellbook', () => {

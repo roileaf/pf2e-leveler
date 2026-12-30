@@ -441,7 +441,7 @@ describe('level planner spell context', () => {
     expect(context.showCustomSpellRankReminder).toBe(true);
   });
 
-  test('spellbook casters track cantrip expansion as two extra cantrip picks', async () => {
+  test.each([['technomancer', 2], ['wizard', 0]])('a %s learns %i cantrips from Cantrip Expansion', async (classSlug, count) => {
     getLevelData.mockReturnValueOnce({
       spells: [
         { uuid: 'spell-rank-1', name: 'Magic Missile', rank: 1, baseRank: 1 },
@@ -453,7 +453,7 @@ describe('level planner spell context', () => {
     const planner = {
       actor: { items: [] },
       plan: {
-        classSlug: 'wizard',
+        classSlug,
         levels: {
           3: {
             generalFeats: [
@@ -469,7 +469,7 @@ describe('level planner spell context', () => {
       _ordinalRank: (rank) => `${rank}th`,
     };
     const classDef = {
-      slug: 'wizard',
+      slug: classSlug,
       spellcasting: {
         tradition: 'arcane',
         type: 'prepared',
@@ -484,8 +484,8 @@ describe('level planner spell context', () => {
 
     expect(context.hasSpellbook).toBe(true);
     expect(context.spellbookSelectionCount).toBe(2);
-    expect(context.spellbookCantripSelectionCount).toBe(2);
-    expect(context.spellbookTotalSelectionCount).toBe(4);
+    expect(context.spellbookCantripSelectionCount).toBe(count);
+    expect(context.spellbookTotalSelectionCount).toBe(2 + count);
     expect(context.plannedSpellbookSelectionCount).toBe(2);
     expect(context.plannedSpellbookCantripCount).toBe(1);
     expect(context.plannedSpells).toEqual([expect.objectContaining({ uuid: 'spell-rank-1' }), expect.objectContaining({ uuid: 'spell-rank-2' })]);
@@ -792,7 +792,7 @@ describe('level planner spell context', () => {
 
     const atSix = await buildSpellContext(planner, classDef, 6);
     expect(atSix.dedicationSpellSections[0].rankRows.map((row) => [row.rank, row.count])).toEqual([[1, 1], [2, 1]]);
-    expect(atSix.dedicationSpellSections[0].totalSlotRanks).toEqual([1, 2]);
+    expect(atSix.dedicationSpellSections[0].slotCounts).toEqual({ 1: 1, 2: 1 });
 
     const atFour = await buildSpellContext(planner, classDef, 4);
     expect(atFour.dedicationSpellSections[0].cantripSelectionCount).toBe(2);

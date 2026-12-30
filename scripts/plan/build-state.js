@@ -1642,8 +1642,9 @@ export function applyPlannedLevelSkillRankRules(skills, plan, level, atLevel = l
   if (!levelData) return skills;
 
   for (const feat of getEffectivePlannedFeatsForLevel(plan, level, atLevel)) {
+    const rankOptions = Object.entries(skills).map(([skill, rank]) => `skill:${skill}:rank:${rank}`);
     for (const rule of getPlannedFeatSkillRules(feat)) {
-      if (!matchesRuleAtLevel(rule, atLevel)) continue;
+      if (!matchesRuleAtLevel(rule, atLevel, [...rankOptions, ...getChosenRollOptions(rule.predicate, feat.choices)])) continue;
       const skill = normalizeSkillSlug(rule.skill);
       if (!isActiveSkillSlug(skill)) continue;
       const currentRank = skills[skill] ?? PROFICIENCY_RANKS.UNTRAINED;
@@ -1662,6 +1663,18 @@ export function applyPlannedLevelSkillRankRules(skills, plan, level, atLevel = l
   }
 
   return skills;
+}
+
+// The plan keeps a choice's value but not the name of its roll option, so "marshal-skill:diplomacy-expert"
+// is recognised by the chosen "diplomacy-expert".
+function getChosenRollOptions(predicate, choices) {
+  if (typeof predicate === 'string') {
+    return Object.values(choices ?? {}).some((value) => typeof value === 'string' && value && predicate.endsWith(`:${value}`))
+      ? [predicate]
+      : [];
+  }
+  if (!predicate || typeof predicate !== 'object') return [];
+  return Object.values(predicate).flatMap((entry) => getChosenRollOptions(entry, choices));
 }
 
 function getPlannedFeatSkillRules(feat) {
@@ -2930,10 +2943,10 @@ function collectDeityDomains(value) {
   return domains;
 }
 
-function matchesRuleAtLevel(rule, atLevel) {
+function matchesRuleAtLevel(rule, atLevel, rollOptions = null) {
   const predicate = rule?.predicate;
   if (!predicate) return true;
-  return evaluatePredicate(predicate, atLevel);
+  return evaluatePredicate(predicate, atLevel, rollOptions);
 }
 
 function resolveInjectedValue(value, item) {

@@ -2,11 +2,11 @@ import { ADVANCED_FOCUS_FEAT_SLUGS, GREATER_FOCUS_FEAT_SLUGS, MAX_LEVEL, MIN_PLA
 import { ClassRegistry } from '../../classes/registry.js';
 import { resolveClassEdition } from '../../classes/editions.js';
 import { computeBuildState } from '../../plan/build-state.js';
-import { getAllPlannedFeatsWithTakenLevel, getAllPlannedSpells, getLevelData, getPlanApparitions } from '../../plan/plan-model.js';
-import { getSpellbookBonusCantripSelectionCount } from '../../plan/spellbook-feats.js';
+import { getAllPlannedFeatsWithTakenLevel, getAllPlannedSpells, getLevelData, getPlanApparitions, removeLevelSpell } from '../../plan/plan-model.js';
+import { getSpellbookBonusCantripSelectionCount, isCantripSpell } from '../../plan/spellbook-feats.js';
 import { loadCompendiumCategory } from '../character-wizard/loaders.js';
 import { SUBCLASS_SPELLS, resolveSpellcastingTradition, resolveSubclassSpells } from '../../data/subclass-spells.js';
-import { collectArchetypeSpellcastingConfigs, normalizeSpellcastingFeatRecord } from '../../utils/spellcasting-support.js';
+import { collectArchetypeSpellcastingConfigs, isSpellTradition, normalizeSpellcastingFeatRecord, resolveDedicationTraditions } from '../../utils/spellcasting-support.js';
 import { SF2E_VARIABLE_SPELL_TRADITIONS, resolveSf2eSpellcastingTradition } from '../../utils/sf2e-spellcasting.js';
 import { getRequiredSignatureSpellRanks, getSpellSelectionRank } from '../../utils/signature-spells.js';
 import { findClassSpellcastingEntry, isFlexibleClassEntry, getFlexibleSpellSlots } from '../../utils/flexible-spellcasting.js';
@@ -33,7 +33,7 @@ export async function buildSpellContext(planner, classDef, level) {
     const focusOnly = await getFocusSpellsForLevel(planner, level);
     const levelData = getLevelData(planner.plan, level) ?? {};
     const plannedSpells = normalizePlannedSpellsForDisplay(levelData.spells ?? []);
-    const dedicationSpellSections = buildDedicationSpellSections(planner, level, plannedSpells);
+    const dedicationSpellSections = await buildDedicationSpellSections(planner, level, plannedSpells);
     return {
       showSpells: classSpellSections.length > 0 || classFocusSections.length > 0 || focusOnly.showFocusSpells || dedicationSpellSections.length > 0,
       classSpellSections,
@@ -49,7 +49,7 @@ export async function buildSpellContext(planner, classDef, level) {
   const apparitionContext = await buildApparitionContext(planner, classDef, level);
   const levelData = getLevelData(planner.plan, level) ?? {};
   const plannedSpells = normalizePlannedSpellsForDisplay(levelData.spells ?? []);
-  const dedicationSpellSections = buildDedicationSpellSections(planner, level, plannedSpells);
+  const dedicationSpellSections = await buildDedicationSpellSections(planner, level, plannedSpells);
   const focusSpellData = await getFocusSpellsForLevel(planner, level);
 
   return {
@@ -216,8 +216,9 @@ export function buildSignatureSpellRows(planner, classDef, level, entryType, gra
   if (requiredRanks.length === 0) return [];
 
   const currentLevelData = levelData ?? getLevelData(planner.plan, level) ?? {};
+  const ownedCantrips = new Set([...(planner.actor?.items ?? [])].filter((item) => item?.type === 'spell' && isCantripSpell(item)).map(getSpellSourceUuid));
   const selected = (currentLevelData.signatureSpells ?? []).filter(
-    (spell) => (spell?.entryType ?? 'primary') === entryType,
+    (spell) => (spell?.entryType ?? 'primary') === entryType && !ownedCantrips.has(spell?.uuid),
   );
   const candidates = dedupeSignatureCandidates([
     ...getOwnedSignatureCandidates(planner, classDef, entryType),
@@ -251,14 +252,18 @@ function getOwnedSignatureCandidates(planner, classDef, entryType) {
   const entryIds = new Set(entries.map((entry) => entry.id ?? entry._id).filter(Boolean));
 
   return items
-    .filter((item) => item?.type === 'spell' && entryIds.has(item.system?.location?.value))
+    .filter((item) => item?.type === 'spell' && !isCantripSpell(item) && entryIds.has(item.system?.location?.value))
     .map((spell) => normalizeSignatureCandidate({
-      uuid: spell.sourceId ?? spell.flags?.core?.sourceId ?? spell.uuid,
+      uuid: getSpellSourceUuid(spell),
       actorItemId: spell.id ?? spell._id,
       name: spell.name,
       img: spell.img,
       rank: getSpellSelectionRank(spell),
     }, entryType));
+}
+
+function getSpellSourceUuid(spell) {
+  return spell.sourceId ?? spell.flags?.core?.sourceId ?? spell.uuid;
 }
 
 function normalizeSignatureCandidate(spell, entryType) {
@@ -336,8 +341,10 @@ export function buildCustomSpellEntryOptions(planner, level) {
   });
 }
 
-function buildDedicationSpellSections(planner, level, plannedSpells) {
-  const configs = collectDedicationSpellcastingConfigs(planner, level);
+async function buildDedicationSpellSections(planner, level, plannedSpells) {
+  const feats = collectPlannerSpellcastingFeats(planner, level);
+  const traditions = await resolveDedicationTraditions(planner.actor, feats);
+  const configs = collectArchetypeSpellcastingConfigs(feats, level, { traditions });
   return configs
     .map((config) => {
       const sectionSpells = plannedSpells.filter((spell) => spell.entryType === config.entryType);
@@ -375,13 +382,6 @@ export function getCustomSpellEntryLabel(planner, level, entryType) {
   return buildCustomSpellEntryOptions(planner, level).find((entry) => entry.entryType === entryType)?.label ?? null;
 }
 
-function collectDedicationSpellcastingConfigs(planner, level) {
-  const feats = collectPlannerSpellcastingFeats(planner, level);
-  return collectArchetypeSpellcastingConfigs(feats, level, {
-    resolveTradition: (classDef, classSlug) => resolveDedicationTradition(planner, classDef, classSlug),
-  });
-}
-
 function collectPlannerSpellcastingFeats(planner, level) {
   const actorFeats = (planner.actor.items?.filter?.((item) => item?.type === 'feat') ?? []).map(normalizeSpellcastingFeatRecord);
   const actorSlugs = new Set(actorFeats.map((feat) => feat.slug).filter(Boolean));
@@ -400,7 +400,8 @@ function inferFeatPlanGroup(feat) {
 }
 
 export function getDedicationSelectionLimitsForPlanner(planner, level, entryType) {
-  const config = collectDedicationSpellcastingConfigs(planner, level).find((entry) => entry.entryType === entryType);
+  const config = collectArchetypeSpellcastingConfigs(collectPlannerSpellcastingFeats(planner, level), level)
+    .find((entry) => entry.entryType === entryType);
 
   return {
     cantripSelectionCount: config?.cantripSelectionCount ?? 0,
@@ -413,8 +414,61 @@ export function getDedicationSelectionLimitsForPlanner(planner, level, entryType
   };
 }
 
-function resolveDedicationTradition(planner, classDef, _classSlug) {
-  return resolveVariableSpellTradition(planner, classDef, _classSlug);
+/** @returns {Promise<string|null>} null while the patron, bloodline, etc. is not chosen */
+export async function getDedicationTraditionForPlanner(planner, level, entryType) {
+  const feats = collectPlannerSpellcastingFeats(planner, level);
+  const traditions = await resolveDedicationTraditions(planner.actor, feats);
+  const config = collectArchetypeSpellcastingConfigs(feats, level, { traditions })
+    .find((entry) => entry.entryType === entryType);
+  return config && config.tradition !== 'any' ? config.tradition : null;
+}
+
+/** Stores a choice of a planned feat. A new patron or bloodline also drops the dedication's picks off its list. */
+export async function choosePlannedFeatOption(planner, feat, flag, value) {
+  const setChoice = () => {
+    feat.choices = { ...(feat.choices ?? {}), [flag]: value };
+  };
+  const classSlug = normalizeSpellcastingFeatRecord(feat).spellcastingMetadata?.classSlug;
+  if (!classSlug) {
+    setChoice();
+    return;
+  }
+
+  const readTradition = async () => {
+    const feats = collectPlannerSpellcastingFeats(planner, planner.selectedLevel);
+    return (await resolveDedicationTraditions(planner.actor, feats)).get(classSlug) ?? null;
+  };
+  const previous = await readTradition();
+  setChoice();
+  const tradition = await readTradition();
+  if (!tradition || tradition === previous) return;
+
+  const removed = await removePicksOffTradition(planner.plan, `archetype:${classSlug}`, tradition);
+  if (removed.length === 0) return;
+  ui.notifications.info(game.i18n.format('PF2E_LEVELER.NOTIFICATIONS.OFF_TRADITION_SPELLS_REMOVED', {
+    tradition,
+    spells: removed.map((spell) => spell.name).join(', '),
+  }));
+}
+
+async function removePicksOffTradition(plan, entryType, tradition) {
+  const removed = [];
+  for (const [level, levelData] of Object.entries(plan.levels ?? {})) {
+    for (const spell of (levelData?.spells ?? []).filter((pick) => pick.entryType === entryType)) {
+      const traditions = await getPickTraditions(spell);
+      if (traditions.length === 0 || traditions.includes(tradition)) continue;
+      removeLevelSpell(plan, level, spell.uuid, { entryType, rank: spell.rank });
+      removed.push(spell);
+    }
+  }
+  return removed;
+}
+
+async function getPickTraditions(spell) {
+  const saved = (spell.traits ?? []).filter(isSpellTradition);
+  if (saved.length > 0) return saved;
+  const document = await fromUuid(spell.uuid).catch(() => null);
+  return document?.system?.traits?.traditions ?? [];
 }
 
 export function getSpellsPlannedAtOtherLevels(plan, level, entryType) {

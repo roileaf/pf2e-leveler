@@ -6,6 +6,7 @@ import {
   getCampaignLanguages,
   getRulesetConfig,
 } from '../../system-support/profiles.js';
+import { evaluateRuleNumericValue } from '../../plan/build-state.js';
 import { localize } from '../../utils/i18n.js';
 import { evaluatePredicate } from '../../utils/predicate.js';
 import {
@@ -122,7 +123,7 @@ async function scanItemForLanguages(wizard, item, result, seen = new Set()) {
         if (slug && !result.slugs.includes(slug)) result.slugs.push(slug);
       }
       if (rule.path === 'system.build.languages.max') {
-        const bonus = parseLanguageBonusValue(rule.value);
+        const bonus = evaluateRuleNumericValue(rule.value, wizard?.actor?.system?.details?.level?.value ?? 1, item);
         if (bonus > 0) result.bonusSlots += bonus;
       }
     }
@@ -138,16 +139,6 @@ async function scanItemForLanguages(wizard, item, result, seen = new Set()) {
     const featureItem = await wizard._getCachedDocument(feature.uuid);
     if (featureItem) await scanItemForLanguages(wizard, featureItem, result, seen);
   }
-}
-
-function parseLanguageBonusValue(value) {
-  if (typeof value === 'number') return value;
-  if (typeof value === 'string') {
-    const num = parseInt(value, 10);
-    if (Number.isFinite(num)) return num;
-    if (value.startsWith('ternary(')) return 1;
-  }
-  return 0;
 }
 
 export function getLanguageMap() {

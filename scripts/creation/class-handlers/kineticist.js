@@ -11,6 +11,11 @@ export class KineticistHandler extends BaseClassHandler {
     ];
   }
 
+  // The gate's own ChoiceSets are its impulses, which the kinetic gate step already collects.
+  shouldShowSubclassChoices(_data) {
+    return false;
+  }
+
   isStepComplete(stepId, data) {
     if (stepId !== 'kineticGate') return null;
     if (!data.subclass) return false;

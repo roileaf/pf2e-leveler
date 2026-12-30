@@ -4,7 +4,7 @@ import { ClassRegistry } from '../../classes/registry.js';
 import { getChoicesForLevel, getGradualBoostGroupLevels, getLevelSummary, getSkillFeatRestriction } from '../../classes/progression.js';
 import { createEmptyLevelData, createPlan, getLevelData, setLevelBoosts, setLevelFeat, setLevelSkillIncrease, toggleLevelIntBonusSkill, toggleLevelIntBonusLanguage, addLevelSpell, addLevelReminder, clearLevelReminders, resetLevelData, addLevelFeatRetrain, addLevelSkillRetrain, addLevelCustomFeat, removeLevelCustomFeat, addLevelCustomSkillIncrease, removeLevelCustomSkillIncrease, addLevelCustomSpell, removeLevelCustomSpell, addLevelCustomSpellEntry, removeLevelCustomSpellEntry, setLevelEquipmentSlot, clearLevelEquipmentSlot, addLevelCustomEquipment, removeLevelCustomEquipment, removeLevelSpell, setLevelSpellSwap, setLevelSignatureSpell, upsertLevelFeatGrant } from '../../plan/plan-model.js';
 import { getSpellbookBonusCantripSelectionCount } from '../../plan/spellbook-feats.js';
-import { buildFeatGrantRequirements, buildPlanFormulaProgressionRequirements } from '../../plan/feat-grants.js';
+import { buildFeatGrantRequirements, buildPlanFormulaProgressionRequirements, moveCantripGrantToDedicationSection } from '../../plan/feat-grants.js';
 import { getPlan, savePlan, clearPlan, exportPlan, importPlan } from '../../plan/plan-store.js';
 import { validateLevel } from '../../plan/plan-validator.js';
 import { computeBuildState, getAutomaticInitialSkillTraining } from '../../plan/build-state.js';
@@ -26,7 +26,7 @@ import { doesFeatMatchRequiredSecondLevelClassFeat, getRequiredSecondLevelClassF
 import { buildAttributeContext, buildImportedInitialSkillContext, buildImportedInitialSkillSummary, buildInitialSkillChoiceSetsAndFallbacks, buildIntBonusLanguageContext, buildIntBonusSkillContext, buildIntelligenceBenefitContext, buildSkillContext, getAvailableLanguages, getPlannedLanguagesBeforeLevel, localizeLanguageLabel } from './context.js';
 import { annotateFeat, buildABPContext, buildFeatGrantPreview, buildLoreSkillIncreaseEntry, buildLevelContext, buildSkillRetrainSources, extractFeat, getClassFeaturesForLevel } from './level-context.js';
 import { activateLevelPlannerListeners, syncPlannedFeatChoiceSkillRules, syncSameLevelSkillIncreaseFromFeatRules } from './listeners.js';
-import { buildSpellContext, buildClassSpellSection, buildCustomSpellEntryOptions, buildSpellSlotDisplay, detectNewSpellRank, findFeatLevel, getDedicationSelectionLimitsForPlanner, getActorSpellCounts, getFocusSpellsForLevel, getGrantedSpellsForLevel, getHighestRank, getSubclassSlug, ordinalRank, resolveSpellTradition, getSpellsPlannedAtOtherLevels, shouldExcludeOwnedSpellIdentityForPlanner } from './spells.js';
+import { buildSpellContext, buildClassSpellSection, choosePlannedFeatOption, buildCustomSpellEntryOptions, buildSpellSlotDisplay, detectNewSpellRank, findFeatLevel, getDedicationSelectionLimitsForPlanner, getDedicationTraditionForPlanner, getActorSpellCounts, getFocusSpellsForLevel, getGrantedSpellsForLevel, getHighestRank, getSubclassSlug, ordinalRank, resolveSpellTradition, getSpellsPlannedAtOtherLevels, shouldExcludeOwnedSpellIdentityForPlanner } from './spells.js';
 import { mountPlanComments, collectPlannerCommentAnchors } from '../plan-comments-ui.js';
 import { canCurrentUserAddCustomFeats } from '../../access/player-content.js';
 
@@ -554,6 +554,7 @@ export class LevelPlanner extends HandlebarsApplicationMixin(ApplicationV2) {
                   aliases: Array.isArray(feat.aliases) ? feat.aliases : [],
                 })
               : null;
+            moveCantripGrantToDedicationSection(levelData, doc);
           } catch {
             feat.spellcastingMetadata = null;
           }
@@ -1406,7 +1407,7 @@ export class LevelPlanner extends HandlebarsApplicationMixin(ApplicationV2) {
     const isArchetypeEntry = typeof entryType === 'string' && entryType.startsWith('archetype:');
     if (!classDef?.spellcasting && !isArchetypeEntry) return;
 
-    const availableTraditions = this._getAvailableSpellPickerTraditions(classDef, entryType);
+    const availableTraditions = await this._getAvailableSpellPickerTraditions(classDef, entryType);
     const tradition = availableTraditions.length === 1 ? availableTraditions[0] : 'any';
     const resolvedEntryType = entryType === 'primary' && classDef?.spellcasting?.type === 'dual' ? 'animist' : entryType;
     const pickerRank = rank;
@@ -1624,11 +1625,9 @@ export class LevelPlanner extends HandlebarsApplicationMixin(ApplicationV2) {
       .filter(Boolean);
   }
 
-  _getAvailableSpellPickerTraditions(classDef, entryType = 'primary') {
+  async _getAvailableSpellPickerTraditions(classDef, entryType = 'primary') {
     if (typeof entryType === 'string' && entryType.startsWith('archetype:')) {
-      const classSlug = entryType.split(':')[1] ?? '';
-      const archetypeClass = ClassRegistry.get(classSlug);
-      const tradition = archetypeClass?.spellcasting ? resolveSpellTradition(this, archetypeClass) : null;
+      const tradition = await getDedicationTraditionForPlanner(this, this.selectedLevel, entryType);
       return tradition ? [tradition] : [];
     }
 
@@ -2297,7 +2296,7 @@ export class LevelPlanner extends HandlebarsApplicationMixin(ApplicationV2) {
     const selectChoice = async (item) => {
       const selectedValue = item?.levelerChoiceValue ?? item?.uuid;
       if (!selectedValue) return;
-      feat.choices = { ...(feat.choices ?? {}), [flag]: selectedValue };
+      await choosePlannedFeatOption(this, feat, flag, selectedValue);
       const selectedRules = await syncPlannedFeatChoiceSkillRules(feat, flag, selectedValue, {
         grantsSkillTraining: choiceSet.grantsSkillTraining === true,
       });

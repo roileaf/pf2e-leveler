@@ -153,13 +153,25 @@ async function getPlannedFeatSkillRules(plan, level) {
   const earlierFeats = getAllPlannedFeats(plan, level - 1);
   const currentFeats = getAllPlannedFeats(plan, level).slice(earlierFeats.length);
   const currentRules = await Promise.all(currentFeats.map(getSkillRulesNotAppliedByFeat));
-  return [...earlierFeats.flatMap((feat) => getFeatSkillRules(feat)), ...currentRules.flat()];
+  return [...earlierFeats.flatMap(getUnconditionalSkillRules), ...currentRules.flat()];
+}
+
+// PF2e applies a feat's own rank rules, and only it can tell which conditional ones hold ("the chosen skill",
+// "expert if already trained"). Writing any rank for such a skill would also change what those conditions see.
+function getUnconditionalSkillRules(feat) {
+  const rules = getFeatSkillRules(feat);
+  const conditionalSkills = new Set(rules.filter(hasPredicate).map((rule) => normalizeSkillSlug(rule.skill)));
+  return rules.filter((rule) => isChoiceRule(rule) || !conditionalSkills.has(normalizeSkillSlug(rule?.skill)));
+}
+
+function hasPredicate(rule) {
+  return Array.isArray(rule?.predicate) ? rule.predicate.length > 0 : !!rule?.predicate;
 }
 
 // A feat like Skill Training trains its chosen skill itself. Raising the rank first would
 // drop that skill from PF2e's ChoiceSet (which only offers untrained skills) and reopen its prompt.
 async function getSkillRulesNotAppliedByFeat(feat) {
-  const rules = getFeatSkillRules(feat);
+  const rules = getUnconditionalSkillRules(feat);
   if (!rules.some(isChoiceRule) || !feat?.uuid || typeof fromUuid !== 'function') return rules;
 
   const item = await fromUuid(feat.uuid).catch(() => null);
