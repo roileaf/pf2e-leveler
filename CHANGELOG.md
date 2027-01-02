@@ -1,3 +1,9 @@
+## 3.14.2
+
+### Fixed
+
+- **Planned class feature choices skipped** - Apply Plan now grants the planned pick when the class feature is already on the character without a choice, for example Hyper Boosters after closing the Breakthrough Innovation prompt. Characters already stuck this way are repaired by applying that level again. A different choice already made on the character is kept and no longer reported as applied (#141)
+
 ## 3.14.1
 
 ### Fixed
