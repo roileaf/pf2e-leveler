@@ -2,6 +2,7 @@ import { documentRunMarker, ownedDocumentIds, validateRunId } from './ownership.
 
 export * from './issues-138-140.js';
 export * from './deity-guidance.js';
+export * from './unanswered-features.js';
 
 const MODULE_ID = 'pf2e-leveler';
 const MARKER = 'liveTestRun';

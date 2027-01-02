@@ -750,6 +750,69 @@ export const issueRegressionCases = [
       },
     ],
   },
+  {
+    name: 'issue-141-unanswered-breakthrough',
+    area: 'apply',
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'unansweredBreakthroughAudit',
+        expect: {
+          dismissed: 'Breakthrough Innovation',
+          applied: true,
+          applyPrompts: '',
+          selection: true,
+          granted: 'Hyper Boosters',
+          copies: 1,
+          speedGain: 5,
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-141-unanswered-gate-expand',
+    area: 'apply',
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'unansweredGateAudit',
+        choices: { 'kinetic-gate:first-threshold': { value: 'expand' }, element: { value: 'water' } },
+        expect: {
+          dismissed: "Gate's Threshold",
+          applied: true,
+          // The plan has no junction, so PF2e still asks for that one.
+          applyPrompts: 'Gate Junction',
+          name: "Gate's Threshold (Expand the Portal: Water)",
+          granted: 'Gate Junction',
+        },
+      },
+    ],
+  },
+  {
+    name: 'issue-141-unanswered-gate-fork',
+    area: 'apply',
+    fixture: 'planner',
+    steps: [
+      {
+        session: 'gm',
+        operation: 'unansweredGateAudit',
+        choices: {
+          'kinetic-gate:first-threshold': { value: 'fork' },
+          elementFork: { value: 'Compendium.pf2e.classfeatures.Item.PfeDtJBJdUun0THS' },
+          impulseOne: { value: 'Compendium.pf2e.feats-srd.Item.vS3GSv6ndGmh8FXz' },
+        },
+        expect: {
+          dismissed: "Gate's Threshold",
+          applied: true,
+          applyPrompts: '',
+          name: "Gate's Threshold (Fork the Path: Fire Gate)",
+          granted: 'Fire Gate',
+        },
+      },
+    ],
+  },
 ];
 
 export const variantCases = [

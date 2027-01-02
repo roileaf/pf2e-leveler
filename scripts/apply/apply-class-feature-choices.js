@@ -1,29 +1,23 @@
 import { getLevelData } from '../plan/plan-model.js';
 import { getChoiceSetFlag } from '../utils/choice-rule-selection.js';
+import { answerPendingChoices, getPendingChoiceRules } from './answer-pending-choices.js';
 
 export async function applyClassFeatureChoices(actor, plan, level) {
   const levelData = getLevelData(plan, level);
   const choices = levelData?.classFeatureChoices ?? {};
-  const updates = [];
   const applied = [];
 
   for (const [featureKey, featureChoices] of Object.entries(choices)) {
     const item = findActorClassFeature(actor, featureKey, level);
     if (!item) continue;
 
-    const plannedSelections = normalizeClassFeatureRulesSelections(featureChoices);
-    if (Object.keys(plannedSelections).length === 0) continue;
     const toItemFlag = getItemSelectionFlagMapper(item);
+    const plannedSelections = omitChoicesAnsweredOtherwise(item, normalizeClassFeatureRulesSelections(featureChoices), toItemFlag);
+    if (Object.keys(plannedSelections).length === 0) continue;
     const rulesSelections = renameKeys(plannedSelections, toItemFlag);
     const choiceLabels = renameKeys(await resolveClassFeatureChoiceLabels(featureChoices, plannedSelections), toItemFlag);
 
-    updates.push({
-      _id: item.id ?? item._id,
-      'flags.pf2e.rulesSelections': {
-        ...(item.flags?.pf2e?.rulesSelections ?? {}),
-        ...rulesSelections,
-      },
-    });
+    await saveSelections(actor, item, rulesSelections);
     applied.push({
       uuid: item.uuid ?? item.sourceId ?? item.flags?.core?.sourceId ?? featureKey,
       name: item.name ?? featureKey,
@@ -32,11 +26,39 @@ export async function applyClassFeatureChoices(actor, plan, level) {
     });
   }
 
-  if (updates.length > 0) {
-    await actor.updateEmbeddedDocuments?.('Item', updates);
-  }
-
   return applied;
+}
+
+async function saveSelections(actor, item, rulesSelections) {
+  const pending = getPendingChoiceRules(item, rulesSelections).length > 0
+    ? await answerPendingChoices(actor, item, rulesSelections)
+    : null;
+
+  await actor.updateEmbeddedDocuments?.('Item', [
+    {
+      _id: item.id ?? item._id,
+      ...pending?.itemUpdate,
+      'flags.pf2e.rulesSelections': {
+        ...(item.flags?.pf2e?.rulesSelections ?? {}),
+        ...rulesSelections,
+      },
+    },
+    ...(pending?.relatedUpdates ?? []),
+  ]);
+  if (pending?.grantedItems.length > 0) {
+    await actor.createEmbeddedDocuments('Item', pending.grantedItems, { keepId: true });
+  }
+}
+
+// PF2e reads a ChoiceSet's answer from the rule, so a different answer there wins over the plan.
+function omitChoicesAnsweredOtherwise(item, selections, toItemFlag) {
+  const answers = new Map((item.rules ?? [])
+    .filter((rule) => rule?.key === 'ChoiceSet')
+    .map((rule) => [rule.flag, item.system?.rules?.[rule.sourceIndex]?.selection]));
+  return Object.fromEntries(Object.entries(selections).filter(([flag, value]) => {
+    const answer = answers.get(toItemFlag(flag));
+    return answer == null || answer === value;
+  }));
 }
 
 function findActorClassFeature(actor, featureKey, level) {
@@ -57,13 +79,14 @@ function normalizeClassFeatureRulesSelections(featureChoices) {
 }
 
 // The planner keys a ChoiceSet with no flag by its roll option ("kinetic-gate:first-threshold"), but PF2e
-// stores that pick under the flag it derives from the item slug ("gatesThreshold").
+// stores that pick under the flag it derives from the item slug ("gatesThreshold") and writes that flag
+// to the owned item's rule, so the original key has to be worked out without it.
 function getItemSelectionFlagMapper(item) {
   const flags = new Map();
   for (const rule of item?.rules ?? []) {
     if (rule?.key !== 'ChoiceSet' || typeof rule.flag !== 'string') continue;
     const source = item.system?.rules?.[rule.sourceIndex];
-    flags.set(getChoiceSetFlag(source, rule.sourceIndex), rule.flag);
+    flags.set(getChoiceSetFlag({ ...source, flag: undefined }, rule.sourceIndex), rule.flag);
   }
   return (flag) => flags.get(flag) ?? flag;
 }
